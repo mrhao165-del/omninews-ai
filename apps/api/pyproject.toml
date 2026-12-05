@@ -1,0 +1,104 @@
+[project]
+name = "omninews-api"
+version = "0.1.0"
+description = "OmniNews AI — Cross-Lingual Real-time News Intelligence & Corrective Multi-Agent RAG Backend"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "alembic>=1.14.0",
+    "asyncpg>=0.30.0",
+    "ddgs>=7.0.0",
+    "fastapi>=0.115.0",
+    "feedparser>=6.0.11",
+    "huggingface-hub>=0.27.0",
+    "httpx>=0.28.0",
+    "langchain-core>=0.3.35",
+    "langchain-google-genai>=2.0.10",
+    "langchain-groq>=0.2.4",
+    "langchain-ollama>=0.2.2",
+    "langchain-openai>=0.3.5",
+    "langdetect>=1.0.9",
+    "langgraph>=0.3.0",
+    "langgraph-checkpoint-postgres>=2.0.15",
+    "numpy>=2.0.0",
+    "onnx>=1.17.0",
+    "onnxruntime>=1.20.0",
+    "psycopg[binary,pool]>=3.2.4",
+    "pydantic>=2.10.0",
+    "pydantic-settings>=2.6.0",
+    "qdrant-client>=1.13.0",
+    "slowapi>=0.1.9",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "sse-starlette>=2.2.0",
+    "structlog>=24.4.0",
+    "tokenizers>=0.20.0",
+    "trafilatura>=2.0.0",
+    "uvicorn[standard]>=0.32.0",
+    "langsmith>=0.16.3",
+]
+
+[dependency-groups]
+dev = [
+    "aiosqlite>=0.20.0",
+    "mypy>=1.13.0",
+    "pytest>=8.3.0",
+    "pytest-asyncio>=0.24.0",
+    "pytest-cov>=6.0.0",
+    "ragas>=0.4.4",
+    "respx>=0.21.1",
+    "ruff>=0.8.0",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src"]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "ASYNC", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+
+[[tool.mypy.overrides]]
+module = [
+    "ddgs.*",
+    "duckduckgo_search.*",
+    "feedparser.*",
+    "huggingface_hub.*",
+    "langdetect.*",
+    "onnx.*",
+    "onnxruntime.*",
+    "slowapi.*",
+    "sse_starlette.*",
+    "tokenizers.*",
+    "trafilatura.*",
+]
+ignore_missing_imports = true
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "onnx: tests requiring local ONNX INT8 model weights under packages/nlp_training/artifacts",
+    "live_llm: tests calling live external LLM APIs",
+    "security: red-teaming prompt injection, SQLi, SSRF, and auth security tests",
+]
+
+[tool.coverage.run]
+concurrency = ["thread", "greenlet"]
+omit = [
+    "src/ingestion/cli.py",
+    "src/nlp/master_audit.py",
+]

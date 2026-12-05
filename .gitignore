@@ -1,0 +1,71 @@
+# ==============================================================================
+# OmniNews AI — Git Ignore Rules (Clean CV Portfolio & Secret Safety)
+# ==============================================================================
+
+# Secrets & Environment Files (NEVER commit)
+.env
+.env.*
+*.env.local
+!.env.example
+!apps/web/.env.example
+*.pem
+*.key
+*.crt
+.modal.toml
+secrets/
+
+# Internal Docs, Agent Instructions & Graphify Outputs
+# Keep ONLY UI showcase screenshots referenced by README.md
+AGENTS.md
+docs/*
+!docs/assets/
+docs/assets/*
+!docs/assets/screenshots/
+docs/assets/screenshots/*
+!docs/assets/screenshots/*.png
+graphify-out/
+
+# Python / uv / Lint / Test Caches
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+
+# Node / Next.js / TypeScript / Playwright / Vercel
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+.vercel/
+playwright-report/
+test-results/
+blob-report/
+
+# Heavy Model Weights, Training Datasets, Debug Reports & Local Volumes
+*.onnx
+*.onnx_data
+*.safetensors
+*.bin
+*.pt
+infra/data/
+packages/nlp_training/data/
+packages/nlp_training/artifacts/
+evals/reports/.cache/
+evals/reports/stress_test_report.json
+
+# OS / Editor / Temp & Logs
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+nul
+.vscode/
+.idea/

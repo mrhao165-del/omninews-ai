@@ -1,0 +1,10 @@
+.vercel
+.next/
+out/
+node_modules/
+*.tsbuildinfo
+.env*.local
+!.env.example
+playwright-report/
+test-results/
+blob-report/

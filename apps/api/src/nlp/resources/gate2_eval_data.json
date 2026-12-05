@@ -1,0 +1,840 @@
+{
+  "clustering_articles": [
+    {
+      "event_id": "evt_01_nvidia_rubin",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-26T02:00:00Z",
+      "title": "NVIDIA unveils Rubin AI GPU architecture with HBM4 memory at Computex in Taipei",
+      "lead": "CEO Jensen Huang announced next-generation Rubin data center GPUs manufactured by TSMC in Taiwan, scheduled for cloud deployment."
+    },
+    {
+      "event_id": "evt_01_nvidia_rubin",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-26T05:30:00Z",
+      "title": "NVIDIA ra mắt kiến trúc siêu chip AI Rubin tích hợp bộ nhớ HBM4 tại Đài Bắc",
+      "lead": "Ông Jensen Huang công bố thế hệ GPU trung tâm dữ liệu Rubin mới do TSMC sản xuất tại Đài Loan cho các đám mây quy mô lớn."
+    },
+    {
+      "event_id": "evt_01_nvidia_rubin",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-26T09:15:00Z",
+      "title": "Hyperscalers line up orders as NVIDIA details Rubin GPU rack specifications in Taipei",
+      "lead": "Following Jensen Huang's keynote in Taipei, cloud giants confirmed early adoption of TSMC-built NVIDIA Rubin HBM4 systems."
+    },
+    {
+      "event_id": "evt_02_nvidia_vn_scholarship",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-26T06:00:00Z",
+      "title": "NVIDIA launches $15 million semiconductor engineering scholarship across Hanoi and Ho Chi Minh City",
+      "lead": "The company partnered with Vietnamese universities to train 5,000 undergraduate students in chip verification and robotics."
+    },
+    {
+      "event_id": "evt_02_nvidia_vn_scholarship",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-26T08:45:00Z",
+      "title": "NVIDIA tài trợ 15 triệu USD học bổng đào tạo kỹ sư bán dẫn tại Hà Nội và TP.HCM",
+      "lead": "Chương trình phối hợp cùng các trường đại học tại Việt Nam nhằm đào tạo 5.000 sinh viên ngành thiết kế vi mạch và robot."
+    },
+    {
+      "event_id": "evt_03_nvidia_rubin_late_96h",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-30T14:00:00Z",
+      "title": "NVIDIA tiếp tục công bố tài liệu kiến trúc siêu chip AI Rubin HBM4 sau hội nghị Đài Bắc",
+      "lead": "Bốn ngày sau lễ ra mắt cùng TSMC, ông Jensen Huang chia sẻ chi tiết thông số điện năng của GPU trung tâm dữ liệu Rubin."
+    },
+    {
+      "event_id": "evt_04_fed_rate_hold",
+      "lang": "en",
+      "topic": "finance_macro",
+      "published_at": "2026-11-25T19:00:00Z",
+      "title": "Federal Reserve holds benchmark interest rates steady at 4.25%-4.50% amid sticky inflation",
+      "lead": "Chair Jerome Powell signaled patience on further rate cuts as U.S. consumer prices remain modestly above the 2% goal."
+    },
+    {
+      "event_id": "evt_04_fed_rate_hold",
+      "lang": "vi",
+      "topic": "finance_macro",
+      "published_at": "2026-11-25T22:10:00Z",
+      "title": "Cục Dự trữ Liên bang Mỹ (Fed) giữ nguyên lãi suất ở mức 4,25%-4,50% do lạm phát dai dẳng",
+      "lead": "Chủ tịch Jerome Powell phát tín hiệu thận trọng với việc hạ lãi suất khi chỉ số giá tiêu dùng tại Hoa Kỳ vẫn trên mốc 2%."
+    },
+    {
+      "event_id": "evt_05_fed_basel_capital",
+      "lang": "en",
+      "topic": "finance_macro",
+      "published_at": "2026-11-25T21:00:00Z",
+      "title": "Federal Reserve unveils revised Basel III capital buffer rules for Wall Street mega-banks",
+      "lead": "Regulators lowered the proposed tier-1 capital surcharge for major U.S. lenders from 19% down to 9% after industry feedback."
+    },
+    {
+      "event_id": "evt_05_fed_basel_capital",
+      "lang": "vi",
+      "topic": "finance_macro",
+      "published_at": "2026-11-26T01:30:00Z",
+      "title": "Fed công bố dự thảo mới giảm yêu cầu dự trữ vốn Basel III cho các ngân hàng lớn Phố Wall",
+      "lead": "Cục Dự trữ Liên bang Mỹ hạ mức tăng vốn cấp 1 bắt buộc từ 19% xuống 9% đối với nhóm định chế tài chính quy mô lớn."
+    },
+    {
+      "event_id": "evt_06_openai_o3",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-26T17:00:00Z",
+      "title": "OpenAI launches o3 reasoning model achieving breakthrough scores on frontier math benchmarks",
+      "lead": "CEO Sam Altman unveiled the new test-time compute model capable of verifying multi-step proofs and complex software patches."
+    },
+    {
+      "event_id": "evt_06_openai_o3",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-26T20:20:00Z",
+      "title": "OpenAI trình làng mô hình suy luận o3 lập kỷ lục trên các bài toán chứng minh phức tạp",
+      "lead": "Ông Sam Altman giới thiệu mô hình tính toán thời gian suy luận mới giúp kiểm chứng lời giải toán học và sửa lỗi phần mềm."
+    },
+    {
+      "event_id": "evt_07_starlink_vietnam",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T03:00:00Z",
+      "title": "SpaceX receives pilot approval to deploy Starlink low-earth-orbit satellite internet in Vietnam",
+      "lead": "Elon Musk's satellite broadband service will connect remote highland schools, maritime vessels, and disaster-response units across Vietnam."
+    },
+    {
+      "event_id": "evt_07_starlink_vietnam",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T04:40:00Z",
+      "title": "SpaceX được cấp phép thí điểm dịch vụ Internet vệ tinh tầm thấp Starlink tại Việt Nam",
+      "lead": "Dịch vụ băng rộng vệ tinh của tỷ phú Elon Musk sẽ phủ sóng vùng sâu vùng xa, tàu biển và phục vụ cứu hộ thiên tai tại Việt Nam."
+    },
+    {
+      "event_id": "evt_07_starlink_vietnam",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T09:00:00Z",
+      "title": "Internet vệ tinh Starlink của SpaceX chuẩn bị lắp đặt trạm mặt đất thí điểm ở Việt Nam",
+      "lead": "Sau quyết định cấp phép thí điểm, hệ thống vệ tinh quỹ đạo thấp sẽ hỗ trợ kết nối viễn thông vùng núi và hải đảo Việt Nam."
+    },
+    {
+      "event_id": "evt_08_spacex_starship_flight",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T05:00:00Z",
+      "title": "SpaceX catches Super Heavy rocket booster on launch tower arms during seventh Starship test flight",
+      "lead": "Engineers in Boca Chica executed a precision mechanical chopstick catch minutes after liftoff toward the Indian Ocean."
+    },
+    {
+      "event_id": "evt_08_spacex_starship_flight",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T07:50:00Z",
+      "title": "SpaceX dùng cánh tay tháp phóng tóm gọn tầng đẩy Super Heavy trong chuyến bay Starship thứ 7",
+      "lead": "Đội ngũ kỹ sư thực hiện thành công màn thu hồi cơ học chính xác chỉ vài phút sau khi tên lửa rời bệ phóng hướng ra Ấn Độ Dương."
+    },
+    {
+      "event_id": "evt_09_ecb_rate_cut",
+      "lang": "en",
+      "topic": "finance_macro",
+      "published_at": "2026-11-26T13:15:00Z",
+      "title": "European Central Bank cuts deposit facility rate by 25 basis points to support sluggish eurozone manufacturing",
+      "lead": "ECB policymakers in Frankfurt voted unanimously to ease borrowing costs as German and French industrial output contracted."
+    },
+    {
+      "event_id": "evt_09_ecb_rate_cut",
+      "lang": "vi",
+      "topic": "finance_macro",
+      "published_at": "2026-11-26T15:30:00Z",
+      "title": "Ngân hàng Trung ương Châu Âu (ECB) hạ lãi suất tiền gửi 0,25 điểm phần trăm để vực dậy sản xuất",
+      "lead": "Hội đồng điều hành ECB nhất trí nới lỏng chi phí vay vốn trong bối cảnh sản lượng công nghiệp tại Đức và Pháp suy giảm."
+    },
+    {
+      "event_id": "evt_10_vinfast_indonesia",
+      "lang": "en",
+      "topic": "business",
+      "published_at": "2026-11-27T02:30:00Z",
+      "title": "VinFast inaugurates electric vehicle assembly plant in Subang, Indonesia with 50,000-unit annual capacity",
+      "lead": "The Vingroup automaker began rolling right-hand-drive VF 3 and VF 5 compact electric SUVs off its new Indonesian production line."
+    },
+    {
+      "event_id": "evt_10_vinfast_indonesia",
+      "lang": "vi",
+      "topic": "business",
+      "published_at": "2026-11-27T03:45:00Z",
+      "title": "VinFast khánh thành nhà máy lắp ráp ô tô điện công suất 50.000 xe/năm tại Subang, Indonesia",
+      "lead": "Hãng xe thuộc Vingroup chính thức xuất xưởng các mẫu SUV điện cỡ nhỏ tay lái nghịch VF 3 và VF 5 phục vụ thị trường Đông Nam Á."
+    },
+    {
+      "event_id": "evt_11_vinfast_eu_battery",
+      "lang": "en",
+      "topic": "business",
+      "published_at": "2026-11-27T06:15:00Z",
+      "title": "VinFast signs European EV battery recycling agreement to recover lithium and cobalt in Germany",
+      "lead": "The partnership establishes closed-loop recovery of critical cathode minerals from end-of-life electric vehicle packs across Europe."
+    },
+    {
+      "event_id": "evt_11_vinfast_eu_battery",
+      "lang": "vi",
+      "topic": "business",
+      "published_at": "2026-11-27T09:30:00Z",
+      "title": "VinFast ký thỏa thuận tái chế pin xe điện thu hồi lithium và coban tại Đức và Châu Âu",
+      "lead": "Hợp tác thiết lập quy trình khép kín tái sử dụng khoáng sản quý từ các bộ pin ô tô điện hết vòng đời tại thị trường Châu Âu."
+    },
+    {
+      "event_id": "evt_12_fpt_japan_ai",
+      "lang": "en",
+      "topic": "business",
+      "published_at": "2026-11-26T01:00:00Z",
+      "title": "FPT invests $200 million to open sovereign AI factory in Japan powered by thousands of GPUs",
+      "lead": "Vietnam's largest IT services group launched dedicated cloud supercomputing clusters in Tokyo for Japanese banking and automotive clients."
+    },
+    {
+      "event_id": "evt_12_fpt_japan_ai",
+      "lang": "vi",
+      "topic": "business",
+      "published_at": "2026-11-26T02:20:00Z",
+      "title": "FPT đầu tư 200 triệu USD vận hành nhà máy AI có chủ quyền quy mô hàng nghìn GPU tại Nhật Bản",
+      "lead": "Tập đoàn công nghệ lớn nhất Việt Nam khai trương cụm siêu máy tính đám mây tại Tokyo phục vụ khối ngân hàng và ô tô Nhật Bản."
+    },
+    {
+      "event_id": "evt_13_sbv_gold_fx",
+      "lang": "vi",
+      "topic": "finance_macro",
+      "published_at": "2026-11-27T01:30:00Z",
+      "title": "Ngân hàng Nhà nước phát hành tín phiếu kỳ hạn 14 ngày nhằm ổn định tỷ giá USD/VND cuối năm",
+      "lead": "NHNN hút ròng 12.000 tỷ đồng qua kênh thị trường mở để thu hẹp chênh lệch lãi suất VND-USD và giữ ổn định thị trường ngoại hối."
+    },
+    {
+      "event_id": "evt_13_sbv_gold_fx",
+      "lang": "en",
+      "topic": "finance_macro",
+      "published_at": "2026-11-27T04:15:00Z",
+      "title": "State Bank of Vietnam issues 14-day treasury bills to stabilize year-end USD/VND exchange rate",
+      "lead": "Vietnam's central bank drained 12 trillion dong via open-market operations to narrow interest rate differentials and calm currency pressures."
+    },
+    {
+      "event_id": "evt_14_eu_ai_act_fines",
+      "lang": "en",
+      "topic": "world",
+      "published_at": "2026-11-26T10:00:00Z",
+      "title": "European Union activates AI Act ban on emotion-recognition workplace surveillance with 7% revenue fines",
+      "lead": "Brussels regulators began enforcing strict prohibitions against biometric categorization and untargeted facial scraping across member states."
+    },
+    {
+      "event_id": "evt_14_eu_ai_act_fines",
+      "lang": "vi",
+      "topic": "world",
+      "published_at": "2026-11-26T13:45:00Z",
+      "title": "Liên minh Châu Âu kích hoạt lệnh cấm AI nhận diện cảm xúc nơi làm việc với mức phạt tới 7% doanh thu",
+      "lead": "Cơ quan quản lý EU bắt đầu thực thi đạo luật cấm phân loại sinh trắc học và thu thập dữ liệu khuôn mặt trái phép tại các nước thành viên."
+    },
+    {
+      "event_id": "evt_15_tsmc_2nm_yield",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-25T08:00:00Z",
+      "title": "TSMC achieves 65% trial production yield on 2-nanometer gate-all-around wafers in Kaohsiung",
+      "lead": "Taiwan's leading chip foundry surpassed internal milestones ahead of high-volume 2nm mass production slated for mobile and server processors."
+    },
+    {
+      "event_id": "evt_15_tsmc_2nm_yield",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-25T11:20:00Z",
+      "title": "TSMC đạt tỷ lệ thành phẩm thử nghiệm 65% trên tấm bán dẫn tiến trình 2nm tại Cao Hùng, Đài Loan",
+      "lead": "Nhà đúc chip hàng đầu Đài Loan vượt mốc mục tiêu nội bộ trước thềm sản xuất hàng loạt vi xử lý 2nm cho di động và máy chủ."
+    },
+    {
+      "event_id": "evt_16_asml_export_curbs",
+      "lang": "en",
+      "topic": "world",
+      "published_at": "2026-11-27T11:00:00Z",
+      "title": "ASML revokes maintenance licenses for deep-ultraviolet lithography machines at select Chinese fabs",
+      "lead": "Dutch export licensing rules expanded service restrictions on immersion DUV semiconductor equipment operating in mainland China."
+    },
+    {
+      "event_id": "evt_16_asml_export_curbs",
+      "lang": "vi",
+      "topic": "world",
+      "published_at": "2026-11-27T14:10:00Z",
+      "title": "ASML thu hồi giấy phép bảo trì một số máy quang khắc cực tím sâu DUV tại các nhà máy chip Trung Quốc",
+      "lead": "Quy định kiểm soát xuất khẩu mới siết chặt dịch vụ kỹ thuật và linh kiện thay thế cho thiết bị đúc bán dẫn DUV tại Trung Quốc."
+    },
+    {
+      "event_id": "evt_17_worldbank_vn_gdp",
+      "lang": "en",
+      "topic": "finance_macro",
+      "published_at": "2026-11-26T04:00:00Z",
+      "title": "World Bank upgrades Vietnam GDP growth forecast to 6.8% on surging electronics exports and FDI",
+      "lead": "Economists highlighted strong manufacturing rebound, public infrastructure disbursement, and semiconductor assembly inflows into Vietnam."
+    },
+    {
+      "event_id": "evt_17_worldbank_vn_gdp",
+      "lang": "vi",
+      "topic": "finance_macro",
+      "published_at": "2026-11-26T06:30:00Z",
+      "title": "Ngân hàng Thế giới (WB) nâng dự báo tăng trưởng GDP Việt Nam lên 6,8% nhờ xuất khẩu điện tử và FDI",
+      "lead": "Các chuyên gia kinh tế đánh giá cao đà phục hồi chế biến chế tạo, giải ngân đầu tư công và dòng vốn lắp ráp bán dẫn vào Việt Nam."
+    },
+    {
+      "event_id": "evt_18_hdd_nand_shortage_zero_ent",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T08:00:00Z",
+      "title": "Enterprise hard drive and high-capacity SSD contract prices jump 32% amid hyperscale storage shortages",
+      "lead": "Nearline 24-terabyte magnetic platters and quad-level flash modules face lead times exceeding 36 weeks due to archival training datasets."
+    },
+    {
+      "event_id": "evt_18_hdd_nand_shortage_zero_ent",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T10:30:00Z",
+      "title": "Giá hợp đồng ổ cứng doanh nghiệp và SSD dung lượng lớn tăng vọt 32% vì thiếu hụt lưu trữ đám mây",
+      "lead": "Dòng ổ từ 24 terabyte và mô-đun nhớ flash bốn mức bị kéo dài thời gian giao hàng quá 36 tuần do nhu cầu lưu trữ kho dữ liệu."
+    },
+    {
+      "event_id": "evt_19_skhynix_hbm3e_16hi",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-25T05:00:00Z",
+      "title": "SK Hynix begins shipping 16-high HBM3e memory stacks delivering 1.2 terabytes per second bandwidth",
+      "lead": "South Korea's memory chipmaker used advanced mass-reflow molded underfill packaging to stack sixteen DRAM dies without warping."
+    },
+    {
+      "event_id": "evt_19_skhynix_hbm3e_16hi",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-25T08:15:00Z",
+      "title": "SK Hynix bắt đầu giao mẫu bộ nhớ HBM3e 16 tầng đạt băng thông 1,2 terabyte mỗi giây",
+      "lead": "Nhà sản xuất chip nhớ Hàn Quốc ứng dụng công nghệ đóng gói tiên tiến để xếp chồng 16 lớp DRAM mà không gây cong vênh nhiệt."
+    },
+    {
+      "event_id": "evt_20_deepseek_open_v3",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T12:00:00Z",
+      "title": "DeepSeek open-sources sparse Mixture-of-Experts language model activating 37B parameters per token",
+      "lead": "Released under an MIT license, the multi-head latent attention architecture slashes KV-cache memory footprint by 75% during inference."
+    },
+    {
+      "event_id": "evt_20_deepseek_open_v3",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T15:00:00Z",
+      "title": "DeepSeek mã nguồn mở mô hình ngôn ngữ Mixture-of-Experts kích hoạt 37 tỷ tham số mỗi token",
+      "lead": "Phát hành theo giấy phép MIT, kiến trúc chú ý tiềm ẩn đa đầu giúp giảm 75% bộ nhớ đệm KV-cache trong quá trình suy luận."
+    },
+    {
+      "event_id": "evt_21_opec_oil_delay",
+      "lang": "en",
+      "topic": "world",
+      "published_at": "2026-11-26T16:00:00Z",
+      "title": "OPEC+ agrees to delay planned crude oil output hike by three months as Brent hovers near $72",
+      "lead": "Energy ministers extended voluntary supply cuts of 2.2 million barrels per day through the end of the first quarter."
+    },
+    {
+      "event_id": "evt_21_opec_oil_delay",
+      "lang": "vi",
+      "topic": "world",
+      "published_at": "2026-11-26T18:30:00Z",
+      "title": "OPEC+ thống nhất lùi kế hoạch tăng sản lượng dầu thô thêm ba tháng khi giá dầu Brent quanh mốc 72 USD",
+      "lead": "Các bộ trưởng năng lượng gia hạn mức cắt giảm tự nguyện 2,2 triệu thùng mỗi ngày tới hết quý đầu năm sau."
+    },
+    {
+      "event_id": "evt_22_boj_yen_signal",
+      "lang": "en",
+      "topic": "finance_macro",
+      "published_at": "2026-11-27T00:30:00Z",
+      "title": "Bank of Japan hints at December rate hike to 0.50% as Tokyo core CPI accelerates to 2.6%",
+      "lead": "BOJ officials cited sustained wage negotiations and import cost pass-through as key drivers strengthening the yen."
+    },
+    {
+      "event_id": "evt_22_boj_yen_signal",
+      "lang": "vi",
+      "topic": "finance_macro",
+      "published_at": "2026-11-27T02:45:00Z",
+      "title": "Ngân hàng Trung ương Nhật Bản (BOJ) để ngỏ khả năng nâng lãi suất lên 0,50% khi CPI lõi Tokyo lên 2,6%",
+      "lead": "Giới chức BOJ nhấn mạnh đà tăng lương bền vững và áp lực chi phí nhập khẩu là động lực thúc đẩy đồng yên phục hồi."
+    },
+    {
+      "event_id": "evt_23_singleton_quantum",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T13:00:00Z",
+      "title": "Google Quantum AI demonstrates below-threshold logical qubit error suppression on Willow processor",
+      "lead": "Surface-code scaling from distance-5 to distance-7 halved logical error rates per cycle in superconducting transmon arrays."
+    },
+    {
+      "event_id": "evt_24_singleton_viettel_5g",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-27T06:00:00Z",
+      "title": "Viettel xuất khẩu hệ thống mạng lõi 5G tự nghiên cứu sang thị trường Trung Đông và Nam Mỹ",
+      "lead": "Tập đoàn viễn thông quân đội cung cấp trọn bộ trạm thu phát gốc Open RAN tuân thủ chuẩn 3GPP Release 17."
+    },
+    {
+      "event_id": "evt_25_singleton_apple_modem",
+      "lang": "en",
+      "topic": "business",
+      "published_at": "2026-11-26T21:00:00Z",
+      "title": "Apple prepares in-house 5G cellular modem debut inside upcoming ultra-thin smartphone lineup",
+      "lead": "Custom silicon integration aims to reduce baseband power draw and lessen reliance on external wireless chip suppliers."
+    },
+    {
+      "event_id": "evt_26_anthropic_mcp",
+      "lang": "en",
+      "topic": "tech_ai",
+      "published_at": "2026-11-25T16:00:00Z",
+      "title": "Anthropic introduces open Model Context Protocol standard to connect Claude agents with enterprise databases",
+      "lead": "Developers can build reusable bidirectional connectors linking AI assistants to GitHub, Slack, PostgreSQL, and local filesystems."
+    },
+    {
+      "event_id": "evt_26_anthropic_mcp",
+      "lang": "vi",
+      "topic": "tech_ai",
+      "published_at": "2026-11-25T19:30:00Z",
+      "title": "Anthropic ra mắt chuẩn mở Model Context Protocol giúp kết nối tác nhân Claude với cơ sở dữ liệu doanh nghiệp",
+      "lead": "Lập trình viên có thể tái sử dụng một giao thức chuẩn để liên kết trợ lý AI trực tiếp với GitHub, PostgreSQL và kho tài liệu nội bộ."
+    },
+    {
+      "event_id": "evt_27_apple_vn_clean_energy",
+      "lang": "en",
+      "topic": "business",
+      "published_at": "2026-11-26T07:00:00Z",
+      "title": "Apple expands rooftop solar clean energy program for component suppliers across northern Vietnam",
+      "lead": "Manufacturing partners in Bac Ninh and Hai Phong added 400 megawatts of renewable electricity capacity under Apple's 2030 carbon-neutral supply chain pledge."
+    },
+    {
+      "event_id": "evt_27_apple_vn_clean_energy",
+      "lang": "vi",
+      "topic": "business",
+      "published_at": "2026-11-26T10:15:00Z",
+      "title": "Apple mở rộng chương trình điện mặt trời áp mái cho các nhà cung ứng linh kiện tại miền Bắc Việt Nam",
+      "lead": "Các đối tác sản xuất ở Bắc Ninh và Hải Phòng bổ sung 400 MW điện tái tạo theo cam kết chuỗi cung ứng trung hòa carbon năm 2030 của Apple."
+    },
+    {
+      "event_id": "evt_28_imf_global_debt",
+      "lang": "en",
+      "topic": "finance_macro",
+      "published_at": "2026-11-25T12:00:00Z",
+      "title": "IMF warns global public debt is on track to surpass $100 trillion or 93% of world GDP",
+      "lead": "The International Monetary Fund urged major economies to rebuild fiscal buffers as sovereign debt servicing costs climb."
+    },
+    {
+      "event_id": "evt_28_imf_global_debt",
+      "lang": "vi",
+      "topic": "finance_macro",
+      "published_at": "2026-11-25T15:00:00Z",
+      "title": "Quỹ Tiền tệ Quốc tế (IMF) cảnh báo nợ công toàn cầu sắp vượt mốc 100.000 tỷ USD tương đương 93% GDP",
+      "lead": "IMF kêu gọi các nền kinh tế lớn sớm củng cố đệm tài khóa trong bối cảnh chi phí trả lãi trái phiếu chính phủ leo thang."
+    }
+  ],
+  "reranker_corpus": [
+    {
+      "doc_id": "d01_vi_teaser",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Quy định vốn cấp 1 của Fed đối với ngân hàng khu vực Mỹ tài sản 100-250 tỷ USD] Bản sửa đổi quy định Basel III của Cục Dự trữ Liên bang Mỹ (Fed) vừa làm rõ liệu nhóm ngân hàng khu vực quy mô tài sản từ 100 đến 250 tỷ USD có còn phải tính khoản lỗ trái phiếu chưa thực hiện vào vốn cấp 1 hay không."
+    },
+    {
+      "doc_id": "d01_vi_draft",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Nhìn lại dự thảo vốn ngân hàng khu vực Mỹ năm 2023] Trong đề xuất ban đầu sau sự cố ngân hàng khu vực năm ngoái, cơ quan quản lý Mỹ từng dự định buộc mọi ngân hàng trên ngưỡng 100 tỷ USD phải khấu trừ toàn bộ biến động danh mục chứng khoán vào vốn tự có."
+    },
+    {
+      "doc_id": "d01_gold",
+      "text": "[NGUỒN: CNBC | NGÔN NGỮ: EN | TIÊU ĐỀ: Wall Street regulatory roundtable] While the country's eight global systemically important lenders still face higher trading-book risk weights and operational buffers, Vice Chair Michael Barr confirmed Tuesday that mid-tier lenders below $250 billion retain their full AOCI filter opt-out—shielding unrealized available-for-sale bond losses from CET1 ratios."
+    },
+    {
+      "doc_id": "d02_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Ngoại lệ duy nhất cho phép lắp camera AI nhận diện mệt mỏi nơi làm việc tại châu Âu] Hướng dẫn thực thi Đạo luật AI của Liên minh Châu Âu giải thích rõ trường hợp ngoại lệ an toàn nào vẫn cho phép doanh nghiệp triển khai công cụ phân tích biểu cảm nhận diện cơn buồn ngủ của nhân sự vận hành."
+    },
+    {
+      "doc_id": "d02_vi_hr",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Châu Âu siết chặt phần mềm AI giám sát nhân sự công sở] Mọi ứng dụng trí tuệ nhân tạo chấm điểm thái độ nhân viên tổng đài hoặc phân tích nét mặt ứng viên trong buổi phỏng vấn tuyển dụng đều bị xếp vào nhóm cấm tuyệt đối tại 27 nước EU."
+    },
+    {
+      "doc_id": "d02_gold",
+      "text": "[NGUỒN: TechCrunch | NGÔN NGỮ: EN | TIÊU ĐỀ: Brussels compliance briefing] Beyond heavy turnover penalties for corporate HR surveillance, Article 5(1)(f) carves out strictly medical and physical safety deployments—allowing cockpit drowsiness monitors for airline pilots and cabin fatigue alerts for long-haul freight drivers."
+    },
+    {
+      "doc_id": "d03_vi_teaser",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Lý do TSMC lùi công nghệ cấp điện mặt sau sang tiến trình sau 2nm] Giới phân tích bán dẫn mổ xẻ nguyên nhân vì sao TSMC quyết định chưa đưa kiến trúc đường cấp nguồn mặt sau vào tấm wafer 2nm thế hệ đầu tại Cao Hùng mà dời sang thế hệ chip máy chủ kế tiếp."
+    },
+    {
+      "doc_id": "d03_vi_n2",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: TSMC chạy thử nghiệm dây chuyền 2nm dùng bóng bán dẫn nanosheet] Thế hệ chip 2 nanomet đầu tiên của TSMC chuyển sang cấu trúc lá nano bao quanh cổng nhằm phục vụ các dòng vi xử lý di động tiết kiệm điện của nhóm khách hàng điện thoại thông minh."
+    },
+    {
+      "doc_id": "d03_gold",
+      "text": "[NGUỒN: Reuters | NGÔN NGỮ: EN | TIÊU ĐỀ: Taipei foundry technology symposium] Rather than risking Defect-density spikes and extra mask layers on mobile handset schedules, executives kept standard frontside routing for initial N2 wafers and reserved Super PowerRail backside delivery exclusively for the A16 (1.6nm) HPC node."
+    },
+    {
+      "doc_id": "d04_vi_teaser",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Mức thuế chống trợ cấp chính thức EU áp riêng cho xe điện BYD, Geely và Tesla Thượng Hải] Biểu thuế chống trợ cấp kéo dài 5 năm vừa được Liên minh Châu Âu đăng Công báo phân hóa rất mạnh giữa mức thuế của BYD, Geely, SAIC và mức ưu đãi tính riêng thấp nhất dành cho nhà máy tại Thượng Hải."
+    },
+    {
+      "doc_id": "d04_vi_saic",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Căng thẳng thương mại xe điện giữa Brussels và Bắc Kinh] Các tập đoàn không hợp tác đầy đủ trong quá trình thanh tra chuỗi cung ứng pin phải chịu mức thuế chống trợ cấp kịch khung 35,3% cộng chồng lên mức thuế nhập khẩu ô tô cơ bản 10%."
+    },
+    {
+      "doc_id": "d04_gold",
+      "text": "[NGUỒN: Al Jazeera | NGÔN NGỮ: EN | TIÊU ĐỀ: European automotive trade journal] German carmakers warned of retaliatory tariffs on luxury sedans even as customs schedules took effect overnight: BYD drew a 17.0% surcharge and Geely 18.8%, while individual factory verification trimmed Shanghai-exported Tesla models down to 7.8%."
+    },
+    {
+      "doc_id": "d05_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Cơ chế cân bằng tải chuyên gia không dùng hàm phạt phụ trợ và chi phí huấn luyện của DeepSeek] Báo cáo kỹ thuật mới giải mã cách thức mô hình 671 tỷ tham số của DeepSeek điều phối các chuyên gia MoE mà không làm suy giảm chất lượng ngôn ngữ cũng như tổng chi phí thuê cụm GPU H800."
+    },
+    {
+      "doc_id": "d05_vi_mla",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Xu hướng mô hình ngôn ngữ mã nguồn mở tiết kiệm bộ nhớ] Nhờ nén ma trận khóa và giá trị vào không gian tiềm ẩn chung, mô hình mở mới cắt giảm đáng kể lượng RAM cần thiết khi phục vụ hàng nghìn người dùng đồng thời."
+    },
+    {
+      "doc_id": "d05_gold",
+      "text": "[NGUỒN: ArXiv | NGÔN NGỮ: EN | TIÊU ĐỀ: Frontier architecture ablations] Standard top-k routers suffer representation collapse unless regularized by token-dropping penalties; updating a dynamic per-expert routing bias term outside the gradient graph solved load balancing cleanly across 2,048 H800 accelerators for $5.58 million in FP8."
+    },
+    {
+      "doc_id": "d06_vi_teaser",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Ngân hàng Nhà nước vừa hút tiền qua tín phiếu vừa bơm ngược kỳ hạn 7 ngày hỗ trợ thanh khoản] Bản tin tiền tệ cuối ngày phân tích động thái điều tiết kép trên thị trường mở khi nhà điều hành phát hành tín phiếu hút VND nhưng đồng thời bơm hỗ trợ thanh khoản ngắn hạn cho nhóm ngân hàng nhỏ."
+    },
+    {
+      "doc_id": "d06_vi_bills",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Kết quả đấu thầu tín phiếu Ngân hàng Nhà nước phiên cuối tháng] Trên kênh hút ròng, nhà điều hành đã phát hành thành công lô tín phiếu kỳ hạn 14 ngày để giữ mặt bằng lãi suất VND liên ngân hàng neo ở vùng hợp lý so với đồng bạc xanh."
+    },
+    {
+      "doc_id": "d06_gold",
+      "text": "[NGUỒN: Reuters | NGÔN NGỮ: EN | TIÊU ĐỀ: Emerging Asia money markets] Offsetting its 12-trillion-dong bill issuance, Hanoi's central bank lent 9.4 trillion dong ($370 million) via 7-day reverse repurchase agreements collateralized by sovereign bonds at 4.0% to prevent overnight clearing squeezes at tier-2 lenders."
+    },
+    {
+      "doc_id": "d07_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Bí quyết vật liệu giúp khối nhớ HBM3e 16 tầng của SK Hynix chống cong vênh và tản nhiệt tốt hơn] Các kỹ sư đóng gói bán dẫn Hàn Quốc vừa tiết lộ loại hợp chất bảo vệ dạng lỏng thay thế màng phim khô truyền thống giúp chồng khít 16 lớp DRAM mà vẫn đảm bảo chuẩn độ dày và giảm nhiệt độ."
+    },
+    {
+      "doc_id": "d07_vi_bw",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Cuộc đua bộ nhớ băng thông cao HBM3e cho máy chủ AI] Dòng chip nhớ 16 tầng mới nâng dung lượng mỗi khối lên 48GB với tốc độ truyền dữ liệu vượt mốc một terabyte mỗi giây nhằm phục vụ thế hệ bộ tăng tốc đồ họa năm tới."
+    },
+    {
+      "doc_id": "d07_gold",
+      "text": "[NGUỒN: CNBC | NGÔN NGỮ: EN | TIÊU ĐỀ: Seoul packaging engineering forum] Injecting a liquid nanoceramic epoxy compound inside its Advanced MR-MUF reflow step allowed sixteen ultra-thin dies to fit inside the strict 775-micrometer JEDEC package height while improving heat dissipation by 18% versus 12-high cubes."
+    },
+    {
+      "doc_id": "d08_vi_teaser",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Danh tính đối tác Nhật Bản và dòng siêu chip trang bị cho Nhà máy AI của FPT tại Tokyo] Dự án hạ tầng trí tuệ nhân tạo có chủ quyền trị giá 200 triệu USD của FPT tại Nhật Bản thu hút sự tham gia góp vốn chiến lược của các tập đoàn lớn bản địa cùng hệ thống GPU làm mát bằng chất lỏng."
+    },
+    {
+      "doc_id": "d08_vi_workforce",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Doanh nghiệp công nghệ Việt Nam mở rộng thị phần chuyển đổi số tại Nhật] Với đội ngũ hàng nghìn kỹ sư cầu nối làm việc trực tiếp tại Tokyo và Osaka, mảng dịch vụ công nghệ thông tin tại thị trường Nhật tiếp tục tăng trưởng hai chữ số."
+    },
+    {
+      "doc_id": "d08_gold",
+      "text": "[NGUỒN: Nikkei | NGÔN NGỮ: EN | TIÊU ĐỀ: Tokyo corporate cloud briefing] Co-invested alongside trading house Sumitomo Corp and telecom backbone operator Internet Initiative Japan (IIJ), the sovereign facility deploys liquid-cooled NVIDIA H200 Tensor Core racks certified for domestic healthcare and financial datasets."
+    },
+    {
+      "doc_id": "d09_vi_teaser",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Ưu đãi giảm thuế giá trị gia tăng cho khách mua xe điện VinFast lắp ráp tại nhà máy Subang Indonesia] Nhờ đáp ứng tỷ lệ nội địa hóa theo quy định của Chính phủ Indonesia ngay tại tổ hợp Subang, người tiêu dùng mua các mẫu xe điện VinFast sản xuất tại chỗ được hưởng mức cắt giảm mạnh thuế VAT."
+    },
+    {
+      "doc_id": "d09_vi_plant",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Tổ hợp lắp ráp ô tô điện tay lái nghịch của VinFast tại Tây Java] Nhà máy mới khánh thành trên khu đất rộng 170 ha tích hợp đầy đủ các xưởng hàn thân vỏ, sơn tự động và kiểm định chất lượng xuất xưởng với công suất thiết kế 50.000 xe mỗi năm."
+    },
+    {
+      "doc_id": "d09_gold",
+      "text": "[NGUỒN: Jakarta Post | NGÔN NGỮ: EN | TIÊU ĐỀ: Southeast Asia automotive policy digest] Localizing battery-pack assembly pushed domestic content past Jakarta's 40% TKDN statutory hurdle, slashing Indonesia's luxury value-added tax rate on locally built VF 3, VF 5, and VF e34 crossovers from 11% down to 1%."
+    },
+    {
+      "doc_id": "d10_vi_teaser",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Lộ trình xả cắt giảm dầu thô kéo dài mới của OPEC+ và quốc gia duy nhất được tăng riêng hạn ngạch] Không chỉ lùi thời điểm bơm thêm dầu sang tháng 4, thỏa thuận mới nhất của khối OPEC+ còn giãn rộng tổng số tháng hoàn trả sản lượng và dành đặc quyền nâng hạn ngạch cơ sở cho một thành viên vùng Vịnh."
+    },
+    {
+      "doc_id": "d10_vi_brent",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Diễn biến giá dầu Brent sau cuộc họp trực tuyến của các nước xuất khẩu dầu] Giá dầu thô thế giới dao động quanh vùng 72 USD một thùng do lo ngại nguồn cung dầu đá phiến ngoài khối dồi dào lấn át nỗ lực kiềm chế sản lượng khai thác."
+    },
+    {
+      "doc_id": "d10_gold",
+      "text": "[NGUỒN: Al Jazeera | NGÔN NGỮ: EN | TIÊU ĐỀ: Vienna energy market wrap] Ministers stretched the gradual phase-out of 2.2 million bpd cuts from 12 months out to an 18-month horizon ending September 2026, while awarding the United Arab Emirates a dedicated 300,000-bpd baseline quota hike starting in April."
+    },
+    {
+      "doc_id": "d11_vi_teaser",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Hai điểm nghẽn hạ tầng lưới điện và giải ngân đầu tư công Việt Nam trong báo cáo mới của World Bank] Dù nâng dự báo tăng trưởng kinh tế Việt Nam lên mức dẫn đầu khu vực, báo cáo của Ngân hàng Thế giới vẫn chỉ đích danh hai rủi ro về đường dây truyền tải điện miền Bắc và tiến độ giải ngân vốn đầu tư công."
+    },
+    {
+      "doc_id": "d11_vi_exports",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Xuất khẩu điện tử dẫn dắt đà phục hồi sản xuất công nghiệp Việt Nam] Đơn hàng máy tính, điện thoại và linh kiện tăng mạnh từ các chuỗi bán lẻ Bắc Mỹ giúp chỉ số sản xuất công nghiệp chế biến chế tạo duy trì đà mở rộng tích cực."
+    },
+    {
+      "doc_id": "d11_gold",
+      "text": "[NGUỒN: World Bank | NGÔN NGỮ: EN | TIÊU ĐỀ: East Asia macroeconomic monitor] Alongside the 6.8% headline upgrade, economists warned that congestion on northern 500kV industrial grid corridors and public capital budget execution stuck at 58% of annual targets risk throttling new semiconductor packaging FDI."
+    },
+    {
+      "doc_id": "d12_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Đột phá kéo dài thời gian duy trì trạng thái lượng tử T1 trên vi xử lý Willow so với Sycamore] Bài báo khoa học về chip lượng tử Willow của Google nhấn mạnh bước nhảy vọt về thời gian giữ trạng thái mạch lạc T1 của từng qubit siêu dẫn so với thế hệ chip Sycamore trước đây."
+    },
+    {
+      "doc_id": "d12_vi_grid",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Giải bài toán sửa lỗi lượng tử tồn tại suốt ba thập kỷ] Khi mở rộng kích thước lưới mã hóa bề mặt lên các ma trận lớn hơn, hệ thống đã chứng minh tỷ lệ sai số tính toán giảm theo cấp số nhân thay vì tăng nhiễu."
+    },
+    {
+      "doc_id": "d12_gold",
+      "text": "[NGUỒN: The Verge | NGÔN NGỮ: EN | TIÊU ĐỀ: Hardware physics deep dive] Cleaner superconducting Josephson junctions fabricated in Santa Barbara extended single-qubit T1 relaxation coherence times to 98 microseconds—nearly quintupling Sycamore's 20-microsecond mark—yielding an error-suppression factor of lambda = 2.14."
+    },
+    {
+      "doc_id": "d13_vi_teaser",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Ngưỡng tăng lương ngành dịch vụ và mức giảm mua trái phiếu JGB mỗi quý mà Thống đốc BOJ đặt ra] Bài phát biểu của ông Kazuo Ueda nêu rõ con số mục tiêu tăng lương cơ bản khu vực dịch vụ trước kỳ đàm phán mùa xuân cũng như lộ trình cắt giảm quy mô mua trái phiếu chính phủ Nhật Bản hàng quý."
+    },
+    {
+      "doc_id": "d13_vi_yen",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Đồng yên Nhật Bản biến động mạnh trước thềm cuộc họp chính sách tiền tệ] Tỷ giá đồng yên phục hồi đáng kể so với USD sau khi chỉ số giá tiêu dùng lõi tại thủ đô Tokyo vượt ngưỡng mục tiêu hai phần trăm của ngân hàng trung ương."
+    },
+    {
+      "doc_id": "d13_gold",
+      "text": "[NGUỒN: Reuters | NGÔN NGỮ: EN | TIÊU ĐỀ: Nagoya central bank address] Tightening short-term rates to 0.50% depends on domestic service firms locking in at least 3.5% base-pay raises going into Shunto wage talks, while monthly JGB bond purchases taper by 400 billion yen per quarter toward 3 trillion yen."
+    },
+    {
+      "doc_id": "d14_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Các hãng đám mây chuyển sang mua dòng SSD dung lượng siêu lớn nào khi ổ từ 30TB bắt chờ 52 tuần?] Tình trạng các nhà sản xuất ổ đĩa từ yêu cầu ký hợp đồng đặt trước không hủy ngang cả năm trời đang buộc nhiều trung tâm dữ liệu AI chuyển sang dòng ổ SSD QLC chuyên dụng dung lượng hơn 60TB."
+    },
+    {
+      "doc_id": "d14_vi_price",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Giá thiết bị lưu trữ doanh nghiệp leo thang theo làn sóng huấn luyện mô hình đa phương thức] Nhu cầu lưu giữ hàng triệu giờ dữ liệu video gốc phục vụ kiểm chứng bản quyền khiến chi phí mua sắm tủ đĩa lưu trữ của khối doanh nghiệp tăng hơn ba mươi phần trăm."
+    },
+    {
+      "doc_id": "d14_gold",
+      "text": "[NGUỒN: TechCrunch | NGÔN NGỮ: EN | TIÊU ĐỀ: Data center supply chain report] Faced with non-cancellable 52-week build-to-order lead times on Seagate and Western Digital 30TB HAMR magnetic drives, hyperscalers are rapidly deploying 61.44TB Solidigm quad-level-cell NVMe SSDs across warm AI checkpoint tiers."
+    },
+    {
+      "doc_id": "d15_vi_teaser",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Tỷ trọng doanh thu từ thị trường Trung Quốc của ASML dự kiến sụt giảm về mức nào sau lệnh siết bảo trì DUV?] Ban lãnh đạo ASML vừa đưa ra con số dự báo mới về sự thu hẹp tỷ trọng doanh số bán hệ thống quang khắc tại Trung Quốc sau khi Hà Lan chặn cập nhật phần mềm và linh kiện laser trên hai dòng máy DUV."
+    },
+    {
+      "doc_id": "d15_vi_hague",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Hà Lan đồng bộ quy định cấp phép xuất khẩu thiết bị bán dẫn] Cơ chế quản lý mới chuyển thẩm quyền phê duyệt các hợp đồng dịch vụ bảo dưỡng máy đúc chip tiên tiến về trực tiếp cơ quan ngoại thương tại La Hay."
+    },
+    {
+      "doc_id": "d15_gold",
+      "text": "[NGUỒN: Reuters | NGÔN NGỮ: EN | TIÊU ĐỀ: European semiconductor earnings call] Halting Cymer argon-fluoride laser replacements and alignment patches on Twinscan NXT:1970i and NXT:1980i immersion tools will pull China's share of ASML net system sales down from a record 47% to roughly 20% next year."
+    },
+    {
+      "doc_id": "d16_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Điều kiện hạ tầng bắt buộc để SpaceX được miễn trần sở hữu nước ngoài 49% khi thí điểm Starlink tại Việt Nam] Quyết định thí điểm dịch vụ vệ tinh tầm thấp cho phép tập đoàn của Elon Musk nắm 100% vốn pháp nhân tại Việt Nam nhưng đi kèm một yêu cầu kỹ thuật nghiêm ngặt về định tuyến lưu lượng nội địa."
+    },
+    {
+      "doc_id": "d16_vi_cap",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Quy mô thuê bao tối đa trong 5 năm thí điểm Internet vệ tinh quỹ đạo thấp] Tổng số thiết bị thu phát đầu cuối phục vụ kết nối vùng núi, hải đảo và tàu biển trong suốt thời gian thí điểm được giới hạn ở mức sáu trăm nghìn thuê bao."
+    },
+    {
+      "doc_id": "d16_gold",
+      "text": "[NGUỒN: Nikkei | NGÔN NGỮ: EN | TIÊU ĐỀ: Hanoi telecom regulatory filing] Waiving the statutory 49% foreign-equity cap so SpaceX retains 100% ownership hinges on one strict cybersecurity condition: every domestic subscriber packet must route through onshore Vietnam gateway earth stations before exiting internationally."
+    },
+    {
+      "doc_id": "d17_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Tên mã bộ vi xử lý ARM thay thế dòng Grace và thông số băng thông NVLink 6 trên tủ máy NVIDIA Rubin] Tài liệu kiến trúc tủ máy chủ NVL144 thế hệ mới hé lộ dòng CPU ARM tùy biến nhiều nhân đi kèm GPU Rubin cũng như mức tăng gấp đôi tốc độ truyền dữ liệu giữa các chip đồ họa."
+    },
+    {
+      "doc_id": "d17_vi_cadence",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: NVIDIA duy trì chu kỳ ra mắt kiến trúc bán dẫn trung tâm dữ liệu mỗi năm một thế hệ] Việc chuyển sang bộ nhớ HBM4 trên tiến trình đúc 3nm tiên tiến giúp các trung tâm dữ liệu đám mây huấn luyện các mô hình suy luận nghìn tỷ tham số hiệu quả hơn."
+    },
+    {
+      "doc_id": "d17_gold",
+      "text": "[NGUỒN: TechCrunch | NGÔN NGỮ: EN | TIÊU ĐỀ: Computex server hardware teardown] Replacing the Grace processor inside flagship NVL144 liquid-cooled racks, an 88-core custom ARM CPU codenamed Vera pairs with Rubin GPUs over sixth-generation NVLink 6 switches delivering 3,600 GB/s of bidirectional bandwidth per accelerator."
+    },
+    {
+      "doc_id": "d18_vi_teaser",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Cụm từ cam kết bị ECB xóa khỏi tuyên bố lãi suất và chương trình trái phiếu chấm dứt tái đầu tư cuối năm] Giới quan sát tài chính đặc biệt chú ý tới việc Hội đồng Thống đốc Ngân hàng Trung ương Châu Âu vừa loại bỏ khẩu hiệu thắt chặt quen thuộc đồng thời ấn định ngày dừng hẳn gói mua tài sản thời đại dịch."
+    },
+    {
+      "doc_id": "d18_vi_cut",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Kinh tế khu vực đồng euro tăng trưởng chậm buộc ECB hạ lãi suất lần thứ tư] Lãi suất tiền gửi cơ bản tại Frankfurt đã được điều chỉnh giảm thêm 25 điểm cơ bản xuống mốc 3% khi hoạt động chế tạo tại các nền kinh tế đầu tàu suy yếu."
+    },
+    {
+      "doc_id": "d18_gold",
+      "text": "[NGUỒN: Reuters | NGÔN NGỮ: EN | TIÊU ĐỀ: Frankfurt monetary policy statement] Opening the door to back-to-back easing in 2025, policymakers deleted their long-standing pledge to keep borrowing costs 'sufficiently restrictive' and confirmed Pandemic Emergency Purchase Programme (PEPP) bond reinvestments cease completely on December 31."
+    },
+    {
+      "doc_id": "d19_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Hai cơ chế đường truyền thông điệp JSON-RPC 2.0 trong giao thức mở Model Context Protocol của Anthropic] Đặc tả kỹ thuật của chuẩn kết nối dữ liệu tác nhân AI mới do Anthropic công bố định nghĩa rõ hai phương thức vận chuyển gói tin trạng thái cho môi trường máy trạm cục bộ và máy chủ từ xa."
+    },
+    {
+      "doc_id": "d19_vi_sdk",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Chuẩn hóa cách thức trợ lý lập trình AI truy cập cơ sở dữ liệu doanh nghiệp] Bộ công cụ phát triển mã nguồn mở bằng Python và TypeScript giúp các kỹ sư tái sử dụng đầu nối dữ liệu an toàn mà không phải viết lại mã tích hợp riêng cho từng ứng dụng."
+    },
+    {
+      "doc_id": "d19_gold",
+      "text": "[NGUỒN: The Verge | NGÔN NGỮ: EN | TIÊU ĐỀ: Developer infrastructure specification] Under the hood, hosts and servers exchange stateful JSON-RPC 2.0 frames over either local standard-input/output (stdio) subprocess pipes or remote HTTP Server-Sent Events (SSE), partitioning capabilities into Prompts, Resources, and Tools."
+    },
+    {
+      "doc_id": "d20_vi_teaser",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Tỉnh nào tại Việt Nam có 130 trường học nông thôn được Apple tài trợ hệ thống lọc nước mưa sạch?] Bên cạnh cam kết mua điện mặt trời và điện gió cho các nhà máy lắp ráp linh kiện miền Bắc, báo cáo môi trường của Apple còn công bố dự án nước sạch học đường tại một tỉnh miền núi phía Bắc."
+    },
+    {
+      "doc_id": "d20_vi_solar",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Chuỗi cung ứng điện tử tận dụng cơ chế mua bán điện trực tiếp tại Việt Nam] Hàng chục nhà thầu sản xuất mô-đun camera và linh kiện âm thanh tại Bắc Ninh, Hải Phòng đang đẩy nhanh ký kết hợp đồng tiêu thụ năng lượng tái tạo qua lưới điện quốc gia."
+    },
+    {
+      "doc_id": "d20_gold",
+      "text": "[NGUỒN: Reuters | NGÔN NGỮ: EN | TIÊU ĐỀ: Corporate sustainability dispatch] Alongside contracting 400 MW of grid-connected clean power under Vietnam's new DPPA decree, Cupertino partnered with local non-profits to install rainwater harvesting and filtration units across 130 rural schools in Hoa Binh province."
+    },
+    {
+      "doc_id": "d21_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Chi phí suy luận khổng lồ cho mỗi bài toán để mô hình OpenAI o3 chạm mốc 87,5% trên bài thi ARC-AGI] Bảng phân tích hiệu năng vừa công bố cho thấy cái giá tính toán không hề rẻ mà hệ thống suy luận mới của OpenAI phải bỏ ra cho từng câu đố logic trực quan ở chế độ tìm kiếm sâu."
+    },
+    {
+      "doc_id": "d21_vi_code",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Bước nhảy vọt của trí tuệ nhân tạo trên các kỳ thi lập trình và toán học] Khả năng tự kiểm tra chuỗi suy nghĩ nội tại trước khi xuất câu trả lời giúp thế hệ mô hình mới vượt qua nhiều thử thách lập trình thuật toán từng làm khó các phiên bản tiền nhiệm."
+    },
+    {
+      "doc_id": "d21_gold",
+      "text": "[NGUỒN: ArXiv | NGÔN NGỮ: EN | TIÊU ĐỀ: Reasoning scaling laws evaluation] Scoring 87.5% on the semi-private ARC-AGI benchmark required high-compute parallel tree search costing more than $1,000 in inference compute per individual task, alongside solving 25.2% of research-level FrontierMath problems."
+    },
+    {
+      "doc_id": "d22_vi_teaser",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Kịch bản sốc phân vị 5% của IMF dự báo nợ công toàn cầu phình lên bao nhiêu phần trăm GDP thế giới?] Khung phân tích rủi ro đuôi mới trong Báo cáo Giám sát Tài khóa của Quỹ Tiền tệ Quốc tế ước tính mức đỉnh đáng báo động của tỷ lệ nợ chính phủ toàn cầu sau ba năm nếu xảy ra cú sốc bất lợi."
+    },
+    {
+      "doc_id": "d22_vi_base",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Áp lực chi phí trả lãi trái phiếu chính phủ tại các nền kinh tế phát triển] Trong kịch bản cơ sở năm nay, tổng quy mô vay nợ khu vực công trên toàn thế giới đang tiến sát ngưỡng một trăm nghìn tỷ đô la Mỹ, tương đương chín mươi ba phần trăm tổng sản phẩm quốc nội."
+    },
+    {
+      "doc_id": "d22_gold",
+      "text": "[NGUỒN: CNBC | NGÔN NGỮ: EN | TIÊU ĐỀ: Washington fiscal policywatch] Under the Fund's stochastic 'debt-at-risk' methodology, an adverse 5th-percentile growth and borrowing-cost shock would propel global sovereign debt to 115% of world GDP within three years unless countries enact 3.8%-of-GDP fiscal adjustments."
+    },
+    {
+      "doc_id": "d23_vi_teaser",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Nguyên nhân kỹ thuật khiến tầng trên tàu Starship phát nổ ở chuyến bay thứ 7 dù bắt gọn tên lửa đẩy] Dữ liệu đo từ xa vừa được công bố đã chỉ ra sự cố vật lý cụ thể bên trong khoang đuôi tàu thế hệ mới làm rò rỉ nhiên liệu oxy lỏng và kích hoạt hệ thống tự hủy trên vùng biển Caribe."
+    },
+    {
+      "doc_id": "d23_vi_catch",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: SpaceX lần thứ hai dùng cánh tay cơ khí trên tháp phóng kẹp giữ tên lửa đẩy] Bảy phút sau khi rời bệ phóng tại bang Texas, tầng đẩy khổng lồ sử dụng lại động cơ đã bay trước đó hạ cánh chính xác vào cặp thanh kẹp trên tháp điều khiển."
+    },
+    {
+      "doc_id": "d23_gold",
+      "text": "[NGUỒN: The Verge | NGÔN NGỮ: EN | TIÊU ĐỀ: Aerospace telemetry postmortem] Post-flight data showed stronger-than-modeled harmonic oscillations ruptured a liquid-oxygen feedline inside the Block 2 ship's unpressurized aft attic volume, causing sustained engine-bay fires and breakup over Turks and Caicos."
+    },
+    {
+      "doc_id": "d24_vi_teaser",
+      "text": "[NGUỒN: Tuổi Trẻ | NGÔN NGỮ: VI | TIÊU ĐỀ: Tỷ lệ thu hồi kim loại quý và chứng chỉ số đi kèm trong hợp đồng tái chế pin châu Âu của VinFast] Thỏa thuận hợp tác xử lý pin xe điện hết vòng đời tại Đức của VinFast ứng dụng công nghệ thủy luyện phát thải thấp để đạt hiệu suất thu hồi khoáng sản rất cao trước lộ trình bắt buộc năm 2027."
+    },
+    {
+      "doc_id": "d24_vi_pack",
+      "text": "[NGUỒN: CafeF | NGÔN NGỮ: VI | TIÊU ĐỀ: Xây dựng chuỗi hậu mãi xe điện bền vững tại các thị trường Pháp, Đức và Hà Lan] Các khối pin thu hồi từ hệ thống xưởng dịch vụ ủy quyền sẽ được tháo dỡ và nghiền an toàn ngay tại các trạm trung chuyển nội khối thay vì vận chuyển đường biển xuyên lục địa."
+    },
+    {
+      "doc_id": "d24_gold",
+      "text": "[NGUỒN: Reuters | NGÔN NGỮ: EN | TIÊU ĐỀ: Clean-tech circular economy brief] Partnering with Li-Cycle's Magdeburg hub, low-temperature hydrometallurgical leaching recovers up to 95% of battery-grade lithium, cobalt, and nickel while minting QR-coded digital EU Battery Passports tracking lifecycle carbon footprints."
+    },
+    {
+      "doc_id": "d25_vi_teaser",
+      "text": "[NGUỒN: VnEconomy | NGÔN NGỮ: VI | TIÊU ĐỀ: Trạm gốc 5G Open RAN của Viettel giúp nhà mạng tại Dubai và Peru tiết kiệm bao nhiêu phần trăm điện năng?] Kết quả vận hành thương mại thực tế thiết bị vô tuyến 32T32R do kỹ sư Việt Nam tự thiết kế chip xử lý số đã chứng minh mức cắt giảm đáng kể chi phí điện năng tiêu thụ cho các trạm phát sóng."
+    },
+    {
+      "doc_id": "d25_vi_oran",
+      "text": "[NGUỒN: VnExpress | NGÔN NGỮ: VI | TIÊU ĐỀ: Cơ hội xuất khẩu thiết bị hạ tầng viễn thông chuẩn mở sang Trung Đông và Mỹ Latinh] Xu hướng tách rời phần cứng và phần mềm mạng viễn thông chuẩn mở đang giúp các nhà cung cấp mới cạnh tranh sòng phẳng với nhóm tập đoàn thiết bị truyền thống."
+    },
+    {
+      "doc_id": "d25_gold",
+      "text": "[NGUỒN: Nikkei | NGÔN NGỮ: EN | TIÊU ĐỀ: Global telecom equipment tracker] Live commercial deployments across UAE operator du in Dubai and Peru's Bitel grid confirmed that Viettel High Tech's 32T32R massive-MIMO radios cut base-station power draw by 24% via custom in-house ASIC digital front-end silicon."
+    }
+  ],
+  "reranker_queries": [
+    {
+      "query_vi": "Quy định vốn cấp 1 sửa đổi của Fed xử lý khoản lỗ trái phiếu chưa thực hiện của ngân hàng khu vực Mỹ tài sản 100-250 tỷ USD ra sao?",
+      "gold_doc_ids": ["d01_gold"]
+    },
+    {
+      "query_vi": "Ngoại lệ duy nhất nào tại châu Âu vẫn cho phép lắp camera AI nhận diện mệt mỏi nơi làm việc?",
+      "gold_doc_ids": ["d02_gold"]
+    },
+    {
+      "query_vi": "Vì sao TSMC lùi công nghệ cấp điện mặt sau sang tiến trình nào thay vì đưa ngay vào chip 2nm đầu tiên?",
+      "gold_doc_ids": ["d03_gold"]
+    },
+    {
+      "query_vi": "Mức thuế chống trợ cấp chính thức thấp nhất EU tính riêng cho xe Tesla Thượng Hải và mức áp cho BYD là bao nhiêu?",
+      "gold_doc_ids": ["d04_gold"]
+    },
+    {
+      "query_vi": "DeepSeek cân bằng tải chuyên gia không dùng hàm phạt phụ trợ bằng cách nào và tốn bao nhiêu chi phí thuê cụm H800?",
+      "gold_doc_ids": ["d05_gold"]
+    },
+    {
+      "query_vi": "Ngân hàng Nhà nước đã bơm ngược bao nhiêu tiền kỳ hạn 7 ngày hỗ trợ thanh khoản cho ngân hàng nhỏ?",
+      "gold_doc_ids": ["d06_gold"]
+    },
+    {
+      "query_vi": "Hợp chất lỏng nào giúp khối nhớ HBM3e 16 tầng của SK Hynix giữ chuẩn độ dày bao nhiêu micromet và tản nhiệt tốt hơn mấy phần trăm?",
+      "gold_doc_ids": ["d07_gold"]
+    },
+    {
+      "query_vi": "Đối tác Nhật Bản nào cùng FPT đầu tư Nhà máy AI tại Tokyo và trung tâm dùng dòng siêu chip NVIDIA nào?",
+      "gold_doc_ids": ["d08_gold"]
+    },
+    {
+      "query_vi": "Khách mua xe điện VinFast lắp ráp tại nhà máy Subang Indonesia được giảm thuế VAT từ 11% xuống còn bao nhiêu?",
+      "gold_doc_ids": ["d09_gold"]
+    },
+    {
+      "query_vi": "OPEC+ kéo dài lộ trình xả cắt giảm dầu thô lên mấy tháng và quốc gia nào được tăng riêng hạn ngạch 300.000 thùng/ngày?",
+      "gold_doc_ids": ["d10_gold"]
+    },
+    {
+      "query_vi": "Hai điểm nghẽn cụ thể về đường dây điện miền Bắc và tỷ lệ giải ngân đầu tư công Việt Nam mà World Bank cảnh báo là gì?",
+      "gold_doc_ids": ["d11_gold"]
+    },
+    {
+      "query_vi": "Thời gian duy trì trạng thái lượng tử T1 trên vi xử lý Willow kéo dài lên bao nhiêu micro-giây so với Sycamore?",
+      "gold_doc_ids": ["d12_gold"]
+    },
+    {
+      "query_vi": "Thống đốc BOJ đặt ngưỡng tăng lương ngành dịch vụ bao nhiêu phần trăm và mức giảm mua trái phiếu JGB mỗi quý là bao nhiêu?",
+      "gold_doc_ids": ["d13_gold"]
+    },
+    {
+      "query_vi": "Các hãng đám mây chuyển sang mua dòng SSD dung lượng siêu lớn của hãng nào khi ổ từ 30TB bắt chờ 52 tuần?",
+      "gold_doc_ids": ["d14_gold"]
+    },
+    {
+      "query_vi": "Tỷ trọng doanh thu từ thị trường Trung Quốc của ASML dự kiến sụt giảm từ 47% về mức nào sau lệnh siết bảo trì DUV?",
+      "gold_doc_ids": ["d15_gold"]
+    },
+    {
+      "query_vi": "Điều kiện hạ tầng bắt buộc để SpaceX được miễn trần sở hữu nước ngoài 49% khi thí điểm Starlink tại Việt Nam là gì?",
+      "gold_doc_ids": ["d16_gold"]
+    },
+    {
+      "query_vi": "Bộ vi xử lý ARM thay thế dòng Grace trên tủ máy NVIDIA Rubin có tên mã là gì và băng thông NVLink 6 đạt bao nhiêu GB/s?",
+      "gold_doc_ids": ["d17_gold"]
+    },
+    {
+      "query_vi": "ECB đã xóa cụm từ cam kết nào khỏi tuyên bố lãi suất và chấm dứt tái đầu tư chương trình trái phiếu nào vào cuối năm?",
+      "gold_doc_ids": ["d18_gold"]
+    },
+    {
+      "query_vi": "Hai cơ chế đường truyền thông điệp JSON-RPC 2.0 trong giao thức mở Model Context Protocol của Anthropic là gì?",
+      "gold_doc_ids": ["d19_gold"]
+    },
+    {
+      "query_vi": "Tỉnh nào tại Việt Nam có 130 trường học nông thôn được Apple tài trợ hệ thống lọc nước mưa sạch?",
+      "gold_doc_ids": ["d20_gold"]
+    },
+    {
+      "query_vi": "Mô hình OpenAI o3 tiêu tốn hơn bao nhiêu USD chi phí suy luận cho mỗi bài toán để chạm mốc 87,5% trên bài thi ARC-AGI?",
+      "gold_doc_ids": ["d21_gold"]
+    },
+    {
+      "query_vi": "Kịch bản sốc phân vị 5% của IMF dự báo nợ công toàn cầu phình lên bao nhiêu phần trăm GDP thế giới sau 3 năm?",
+      "gold_doc_ids": ["d22_gold"]
+    },
+    {
+      "query_vi": "Hiện tượng kỹ thuật gì trong khoang đuôi khiến tầng trên tàu Starship phát nổ ở chuyến bay thứ 7 dù bắt gọn tên lửa đẩy?",
+      "gold_doc_ids": ["d23_gold"]
+    },
+    {
+      "query_vi": "Hợp đồng tái chế pin châu Âu của VinFast cùng Li-Cycle đạt tỷ lệ thu hồi kim loại quý bao nhiêu phần trăm và cấp chứng chỉ số gì?",
+      "gold_doc_ids": ["d24_gold"]
+    },
+    {
+      "query_vi": "Trạm gốc 5G Open RAN của Viettel giúp nhà mạng tại Dubai và Peru tiết kiệm bao nhiêu phần trăm điện năng?",
+      "gold_doc_ids": ["d25_gold"]
+    }
+  ]
+}

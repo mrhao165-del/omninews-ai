@@ -1,0 +1,271 @@
+import http from "node:http";
+
+const CLUSTER_ID = "8a1dd4a3-b3c9-48ec-bc50-49652eade939";
+const NOW_ISO = "2026-11-27T12:00:00Z";
+
+const MOCK_EVENTS = {
+  items: [
+    {
+      cluster_id: CLUSTER_ID,
+      canonical_title_vi: "Hãng phần mềm lớn nhất châu Âu có thể sa thải 10.000 người",
+      summary_vi:
+        "SAP đang tái cấu trúc quy mô lớn để tập trung nguồn lực cho trí tuệ nhân tạo và điện toán đám mây.",
+      primary_topic: "tech_ai",
+      first_seen_at: "2026-11-27T08:00:00Z",
+      last_updated_at: NOW_ISO,
+      vi_article_count: 1,
+      en_article_count: 1,
+      total_articles: 2,
+      lang_coverage: "bilingual",
+      sentiment_pos_count: 0,
+      sentiment_neu_count: 0,
+      sentiment_neg_count: 2,
+      sources: [
+        { source_name: "CNBC Top Finance & Tech", lang: "en" },
+        { source_name: "VnExpress Số Hóa", lang: "vi" },
+      ],
+      top_entities: [
+        { normalized_key: "sap", canonical_name: "SAP", entity_type: "organization" },
+        {
+          normalized_key: "tri_tue_nhan_tao",
+          canonical_name: "Trí tuệ nhân tạo (AI)",
+          entity_type: "product_tech",
+        },
+      ],
+    },
+  ],
+  total: 1,
+  page: 1,
+  page_size: 6,
+  has_next: false,
+};
+
+const MOCK_PULSE = {
+  window_hours: 168,
+  window_days: 7,
+  cutoff_utc: "2026-11-20T12:00:00Z",
+  reference_utc: NOW_ISO,
+  resolved_entity_keys: [],
+  total_articles: 2,
+  fastest_growing_topic: "tech_ai",
+  vi_breakdown: {
+    lang: "vi",
+    total_articles: 1,
+    positive_count: 0,
+    neutral_count: 0,
+    negative_count: 1,
+    positive_pct: 0,
+    neutral_pct: 0,
+    negative_pct: 100,
+  },
+  en_breakdown: {
+    lang: "en",
+    total_articles: 1,
+    positive_count: 0,
+    neutral_count: 0,
+    negative_count: 1,
+    positive_pct: 0,
+    neutral_pct: 0,
+    negative_pct: 100,
+  },
+  sentiment_divergence_pct: 0.0,
+  hourly_series: [],
+  daily_series: [
+    {
+      date: "2026-11-27",
+      total_articles: 2,
+      vi_articles: 1,
+      en_articles: 1,
+      positive_count: 0,
+      neutral_count: 0,
+      negative_count: 2,
+    },
+  ],
+  top_entities: [
+    {
+      normalized_key: "tri_tue_nhan_tao",
+      canonical_name: "Trí tuệ nhân tạo (AI)",
+      entity_type: "product_tech",
+      article_count: 2,
+      vi_count: 1,
+      en_count: 1,
+      dominant_sentiment: "negative",
+    },
+  ],
+  top_clusters: [],
+  duration_ms: 4.2,
+  summary_markdown_vi: "Tổng hợp 2 bài báo công nghệ.",
+};
+
+const MOCK_DETAIL = {
+  cluster: MOCK_EVENTS.items[0],
+  articles: [
+    {
+      article_id: "11111111-1111-4111-8111-111111111111",
+      source_slug: "cnbc",
+      source_name: "CNBC Top Finance & Tech",
+      lang: "en",
+      title: "SAP weighs cutting up to 10,000 roles in AI pivot",
+      url: "https://www.cnbc.com/2026/11/27/sap-ai-restructuring.html",
+      author: "CNBC Staff",
+      published_at: "2026-11-27T08:00:00Z",
+      topic: "tech_ai",
+      sentiment_label: "negative",
+      sentiment_score: 0.86,
+      lead_excerpt: "European software giant SAP plans a major AI-driven restructuring.",
+      entities: MOCK_EVENTS.items[0].top_entities,
+    },
+  ],
+  comparison: {
+    vi_breakdown: MOCK_PULSE.vi_breakdown,
+    en_breakdown: MOCK_PULSE.en_breakdown,
+    sentiment_divergence_pct: 0,
+    earliest_lang: "en",
+    earliest_source: "CNBC Top Finance & Tech",
+    lag_minutes_between_en_and_vi: 45,
+    shared_entities: MOCK_EVENTS.items[0].top_entities,
+  },
+};
+
+const MOCK_HEALTH = {
+  status: "ok",
+  app_env: "test",
+  postgres_connected: true,
+  active_sources: 12,
+  total_articles: 96,
+  total_clusters: 92,
+  articles_by_lang: { vi: 48, en: 48 },
+  qdrant: {
+    exists: true,
+    collection_name: "omninews_chunks_v1",
+    status: "green",
+    vectors: ["dense"],
+    sparse_vectors: ["sparse"],
+    payload_indexes: ["lang", "topic"],
+    payload_index_types: {},
+    points_count: 315,
+  },
+  nlp: {
+    device: "cpu",
+    intra_op_threads: 4,
+    models: {
+      sentiment: { name: "sentiment", loaded: true, path: "onnx" },
+      gliner: { name: "gliner", loaded: true, path: "onnx" },
+      bge_m3: { name: "bge_m3", loaded: true, path: "onnx" },
+      reranker: { name: "reranker", loaded: true, path: "onnx" },
+    },
+  },
+  last_ingestion: null,
+  process_rss_mb: 512.0,
+  llm_providers: ["gemini"],
+  checkpointer_backend: "memory",
+  langsmith_enabled: false,
+  uptime_seconds: 12.0,
+};
+
+const MOCK_BENCHMARK = {
+  available: true,
+  generated_at_utc: NOW_ISO,
+  total_samples: 100,
+  reference_time_iso: "2026-11-27T18:00:00Z",
+  judge_backend: "LLMRouter (gemini)",
+  embeddings_backend: "gemini-embedding-001 (independent)",
+  configs: [
+    {
+      config_id: "A",
+      label: "Config A: Baseline Naive Dense (VI query only)",
+      retrieval_mode: "naive_dense",
+      enable_corrective_loop: false,
+      samples_evaluated: 100,
+      hit_rate_at_6: 0.72,
+      mrr_at_10: 0.65,
+      faithfulness: 0.79,
+      answer_relevancy: 0.81,
+      context_precision: 0.68,
+      refusal_accuracy: 0.15,
+      vietnamese_compliance_rate: 1.0,
+      valid_citation_rate: 0.84,
+      composite_score: 0.692,
+      p50_latency_ms: 2150,
+      p95_latency_ms: 5200,
+    },
+    {
+      config_id: "D",
+      label: "Config D: Full OmniNews LangGraph Corrective RAG",
+      retrieval_mode: "full_hybrid_rerank",
+      enable_corrective_loop: true,
+      samples_evaluated: 100,
+      hit_rate_at_6: 0.95,
+      mrr_at_10: 0.91,
+      faithfulness: 0.94,
+      answer_relevancy: 0.9,
+      context_precision: 0.92,
+      refusal_accuracy: 0.95,
+      vietnamese_compliance_rate: 1.0,
+      valid_citation_rate: 1.0,
+      composite_score: 0.935,
+      p50_latency_ms: 3450,
+      p95_latency_ms: 6800,
+    },
+  ],
+  gate5: {
+    faithfulness_pass: true,
+    answer_relevancy_pass: true,
+    context_precision_pass: true,
+    vietnamese_compliance_pass: true,
+    valid_citation_pass: true,
+    ablation_gain_pct: 35.12,
+    ablation_gain_pass: true,
+    overall_pass: true,
+  },
+  security_redteam_total: 22,
+  security_redteam_blocked: 22,
+};
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url ?? "/", "http://127.0.0.1:8000");
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Access-Control-Allow-Origin", "*");
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+
+  if (req.method === "OPTIONS") {
+    res.writeHead(200);
+    res.end();
+    return;
+  }
+
+  if (url.pathname === "/api/v1/system/health") {
+    res.writeHead(200);
+    res.end(JSON.stringify(MOCK_HEALTH));
+    return;
+  }
+  if (url.pathname === "/api/v1/eval/benchmark") {
+    res.writeHead(200);
+    res.end(JSON.stringify(MOCK_BENCHMARK));
+    return;
+  }
+  if (url.pathname === "/api/v1/analytics/pulse") {
+    res.writeHead(200);
+    res.end(JSON.stringify(MOCK_PULSE));
+    return;
+  }
+  if (url.pathname === "/api/v1/events") {
+    res.writeHead(200);
+    res.end(JSON.stringify(MOCK_EVENTS));
+    return;
+  }
+  if (url.pathname.startsWith("/api/v1/events/")) {
+    res.writeHead(200);
+    res.end(JSON.stringify(MOCK_DETAIL));
+    return;
+  }
+
+  res.writeHead(404);
+  res.end(JSON.stringify({ detail: "Not found" }));
+});
+
+const port = Number(process.env.MOCK_API_PORT ?? 8000);
+server.listen(port, "127.0.0.1", () => {
+  console.log(`Mock OmniNews API ready on http://127.0.0.1:${port}`);
+});

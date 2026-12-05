@@ -1,0 +1,41 @@
+services:
+  postgres:
+    image: postgres:16-bookworm
+    container_name: omninews-postgres
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-omninews}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-omninews_dev}
+      POSTGRES_DB: ${POSTGRES_DB:-omninews}
+    ports:
+      - "5432:5432"
+    volumes:
+      - omninews_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U omninews -d omninews"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+  qdrant:
+    image: qdrant/qdrant:v1.13.2
+    container_name: omninews-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - omninews_qdrant_data:/qdrant/storage
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "bash -c 'exec 3<>/dev/tcp/127.0.0.1/6333 && echo -e \"GET /readyz HTTP/1.1\\r\\nhost: localhost\\r\\nConnection: close\\r\\n\\r\\n\" >&3 && grep -q \"200 OK\" <&3'",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 5s
+
+volumes:
+  omninews_pg_data:
+  omninews_qdrant_data:

@@ -1,0 +1,164 @@
+name: OmniNews AI CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend-quality-and-security:
+    name: Backend (Lint, Mypy, Security & Unit Tests)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/api
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv & Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "apps/api/uv.lock"
+
+      - name: Install Backend dependencies
+        run: uv sync --frozen --dev
+
+      - name: Ruff lint & format check
+        run: |
+          uv run ruff check .
+          uv run ruff format --check .
+
+      - name: Mypy strict typecheck
+        run: uv run mypy src tests
+
+      - name: Async & security AST audit
+        run: |
+          uv run python -c "
+          import ast, pathlib
+          violations = []
+          for p in pathlib.Path('src').rglob('*.py'):
+              tree = ast.parse(p.read_text(encoding='utf-8'))
+              for node in ast.walk(tree):
+                  if isinstance(node, ast.AsyncFunctionDef):
+                      for child in ast.walk(node):
+                          if isinstance(child, ast.Call):
+                              fn = ast.unparse(child.func)
+                              if fn in {'time.sleep', 'requests.get', 'requests.post'}:
+                                  violations.append(f'{p}:{child.lineno}:{fn}')
+                  if isinstance(node, ast.Call):
+                      fn = ast.unparse(node.func)
+                      if fn in {'eval', 'exec'}:
+                          violations.append(f'{p}:{node.lineno}:{fn}')
+          assert not violations, f'AST violations found: {violations}'
+          print('AST audit clean across all src/*.py files')
+          "
+
+      - name: Run Security Red-Teaming & Unit Tests (CI-safe without ONNX weights)
+        env:
+          APP_ENV: test
+        run: |
+          uv run pytest -m "not onnx and not live_llm" \
+            --cov=src \
+            --cov-report=term-missing \
+            --cov-fail-under=75
+
+  frontend-quality-build-e2e:
+    name: Frontend (Typecheck, Lint, Vitest, Build & Playwright E2E)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/web
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+          cache-dependency-path: "apps/web/pnpm-lock.yaml"
+
+      - name: Install Frontend dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: TypeScript strict check, ESLint & Vitest
+        run: |
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+
+      - name: Production Next.js 15 build
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+          NEXT_PUBLIC_ENABLE_EVAL_SYSTEM: "true"
+        run: pnpm build
+
+      - name: Install Chromium for Playwright
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Run Playwright E2E suite (mocked API)
+        env:
+          NEXT_PUBLIC_API_BASE_URL: http://127.0.0.1:8000
+          NEXT_PUBLIC_ENABLE_EVAL_SYSTEM: "true"
+        run: pnpm test:e2e
+
+  evals-integrity-and-secret-hygiene:
+    name: Evals Schema Integrity & Secret Hygiene
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up uv & Python 3.12
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: "apps/api/uv.lock"
+
+      - name: Sync API venv for evals validation
+        working-directory: apps/api
+        run: uv sync --frozen --dev
+
+      - name: Validate Golden Dataset schema (100 samples, 20x5 balanced)
+        run: uv run --project apps/api python evals/validate_dataset.py --schema-only
+
+      - name: Lint evals package
+        working-directory: apps/api
+        run: uv run ruff check ../../evals
+
+      - name: Verify no committed secrets or .env files
+        run: |
+          uv run --project apps/api python -c "
+          import pathlib, re, subprocess
+          tracked = subprocess.check_output(['git', 'ls-files'], text=True).splitlines()
+          bad_env = [f for f in tracked if f.endswith('.env') or ('.env.' in f and not f.endswith('.env.example'))]
+          assert not bad_env, f'Tracked secret env files detected: {bad_env}'
+          key_re = re.compile(r'(AIza[0-9A-Za-z_-]{30,}|gsk_[0-9A-Za-z]{25,}|sk-or-v1-[0-9a-f]{32,}|lsv2_pt_[0-9a-f]{24,})')
+          leaks = []
+          for f in tracked:
+              p = pathlib.Path(f)
+              if p.is_file() and p.suffix in {'.py', '.ts', '.tsx', '.js', '.mjs', '.json', '.yml', '.yaml', '.md', '.env', '.example'}:
+                  txt = p.read_text(encoding='utf-8', errors='ignore')
+                  if key_re.search(txt):
+                      leaks.append(f)
+          assert not leaks, f'Potential leaked API key patterns in: {leaks}'
+          print(f'Secret hygiene verified across {len(tracked)} tracked files')
+          "

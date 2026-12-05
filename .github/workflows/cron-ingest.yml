@@ -1,0 +1,87 @@
+name: OmniNews Zero-Sleep Auto-Ingest Cron
+
+on:
+  schedule:
+    # Run every 2 hours (UTC) to keep Hugging Face Spaces warm and refresh VI/EN news 24/7
+    - cron: "0 */2 * * *"
+  workflow_dispatch:
+    inputs:
+      max_per_source:
+        description: "Maximum candidate articles per RSS source"
+        required: false
+        default: "12"
+      force:
+        description: "Bypass per-source poll interval cooldown"
+        required: false
+        default: "false"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  wake-and-ingest:
+    name: Wake API & Trigger 8-Layer Quality-Gated Ingestion
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check secrets configuration
+        id: check
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+        run: |
+          if [ -z "$API_BASE_URL" ] || [ -z "$INGEST_SECRET" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping cloud cron: configure repository secrets API_BASE_URL and INGEST_SECRET first."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Warm up API & trigger ingestion pipeline
+        if: steps.check.outputs.configured == 'true'
+        env:
+          API_BASE_URL: ${{ secrets.API_BASE_URL }}
+          INGEST_SECRET: ${{ secrets.INGEST_SECRET }}
+          MAX_PER_SOURCE: ${{ inputs.max_per_source || '12' }}
+          FORCE_POLL: ${{ inputs.force || 'false' }}
+        run: |
+          set -euo pipefail
+          BASE="${API_BASE_URL%/}"
+
+          echo "Warming up $BASE/api/v1/system/health ..."
+          warmed=false
+          for attempt in 1 2 3 4 5; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" --max-time 25 "$BASE/api/v1/system/health" || echo "000")
+            echo "Health attempt $attempt -> HTTP $code"
+            if [ "$code" = "200" ]; then
+              warmed=true
+              break
+            fi
+            sleep 10
+          done
+          if [ "$warmed" != "true" ]; then
+            echo "Backend did not wake up cleanly within timeout."
+            exit 1
+          fi
+
+          payload=$(printf '{"max_per_source":%s,"respect_schedule":true,"force":%s}' "$MAX_PER_SOURCE" "$FORCE_POLL")
+          resp_file=$(mktemp)
+          http_code=$(curl -sS -o "$resp_file" -w "%{http_code}" --max-time 240 \
+            -X POST "$BASE/api/v1/admin/ingest" \
+            -H "Content-Type: application/json" \
+            -H "X-Ingest-Secret: $INGEST_SECRET" \
+            -d "$payload")
+
+          echo "Ingest HTTP status: $http_code"
+          cat "$resp_file"
+          echo ""
+
+          if [ "$http_code" = "200" ] || [ "$http_code" = "409" ]; then
+            echo "Zero-Sleep Ingestion Cron succeeded."
+            exit 0
+          fi
+          echo "Ingestion request failed with HTTP $http_code"
+          exit 1

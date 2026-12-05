@@ -1,0 +1,40 @@
+# Version control & environment secrets
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+# Python & Node artifacts
+.venv
+**/.venv
+node_modules
+**/node_modules
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.coverage
+**/coverage.xml
+**/htmlcov
+
+# Next.js build outputs & test reports
+apps/web/.next
+apps/web/out
+apps/web/playwright-report
+apps/web/test-results
+apps/api/tests
+apps/web/e2e
+
+# Offline evals, docs, heavy raw data & ONNX model weights
+evals
+docs
+packages/nlp_training/data
+packages/nlp_training/artifacts
+*.onnx
+*.onnx_data
+*.safetensors
+*.bin
+*.pt
+**/*.log

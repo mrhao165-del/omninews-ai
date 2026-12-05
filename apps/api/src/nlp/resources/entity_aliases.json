@@ -1,0 +1,502 @@
+{
+  "entries": [
+    {
+      "canonical_name": "Hoa Kỳ",
+      "normalized_key": "hoa_ky",
+      "entity_type": "location",
+      "aliases": ["mỹ", "hoa kỳ", "nước mỹ", "huê kỳ", "united states", "united states of america", "u.s.", "u.s", "usa", "america"],
+      "contextual_aliases": {
+        "location": ["us"]
+      }
+    },
+    {
+      "canonical_name": "Việt Nam",
+      "normalized_key": "viet_nam",
+      "entity_type": "location",
+      "aliases": ["việt nam", "vietnam", "viet nam", "s.r. vietnam", "socialist republic of vietnam", "vn"]
+    },
+    {
+      "canonical_name": "Trung Quốc",
+      "normalized_key": "trung_quoc",
+      "entity_type": "location",
+      "aliases": ["trung quốc", "china", "people's republic of china", "prc", "mainland china", "trung hoa đại lục"]
+    },
+    {
+      "canonical_name": "Đài Loan",
+      "normalized_key": "dai_loan",
+      "entity_type": "location",
+      "aliases": ["đài loan", "taiwan", "roc"]
+    },
+    {
+      "canonical_name": "Nhật Bản",
+      "normalized_key": "nhat_ban",
+      "entity_type": "location",
+      "aliases": ["nhật bản", "nhật", "japan"]
+    },
+    {
+      "canonical_name": "Hàn Quốc",
+      "normalized_key": "han_quoc",
+      "entity_type": "location",
+      "aliases": ["hàn quốc", "nam hàn", "south korea", "republic of korea", "rok", "korea"]
+    },
+    {
+      "canonical_name": "Nga",
+      "normalized_key": "nga",
+      "entity_type": "location",
+      "aliases": ["nga", "liên bang nga", "russia", "russian federation"]
+    },
+    {
+      "canonical_name": "Ukraine",
+      "normalized_key": "ukraine",
+      "entity_type": "location",
+      "aliases": ["ukraine", "ukraina", "u-crai-na"]
+    },
+    {
+      "canonical_name": "Ấn Độ",
+      "normalized_key": "an_do",
+      "entity_type": "location",
+      "aliases": ["ấn độ", "india"]
+    },
+    {
+      "canonical_name": "Vương quốc Anh",
+      "normalized_key": "vuong_quoc_anh",
+      "entity_type": "location",
+      "aliases": ["vương quốc anh", "nước anh", "anh quốc", "united kingdom", "u.k.", "uk", "britain", "great britain"],
+      "contextual_aliases": {
+        "location": ["anh", "england"]
+      }
+    },
+    {
+      "canonical_name": "UAE",
+      "normalized_key": "uae",
+      "entity_type": "location",
+      "aliases": ["uae", "u.a.e.", "united arab emirates", "các tiểu vương quốc ả rập thống nhất"]
+    },
+    {
+      "canonical_name": "Iran",
+      "normalized_key": "iran",
+      "entity_type": "location",
+      "aliases": ["iran", "cộng hòa hồi giáo iran"]
+    },
+    {
+      "canonical_name": "Đức",
+      "normalized_key": "duc",
+      "entity_type": "location",
+      "aliases": ["đức", "chlb đức", "germany"]
+    },
+    {
+      "canonical_name": "Pháp",
+      "normalized_key": "phap",
+      "entity_type": "location",
+      "aliases": ["pháp", "cộng hòa pháp", "france"]
+    },
+    {
+      "canonical_name": "Singapore",
+      "normalized_key": "singapore",
+      "entity_type": "location",
+      "aliases": ["singapore", "xin-ga-po"]
+    },
+    {
+      "canonical_name": "Đông Nam Á",
+      "normalized_key": "dong_nam_a",
+      "entity_type": "location",
+      "aliases": ["đông nam á", "southeast asia", "sea"]
+    },
+    {
+      "canonical_name": "Châu Á",
+      "normalized_key": "chau_a",
+      "entity_type": "location",
+      "aliases": ["châu á", "asia", "asia-pacific", "châu á - thái bình dương", "apac"]
+    },
+    {
+      "canonical_name": "Châu Âu",
+      "normalized_key": "chau_au",
+      "entity_type": "location",
+      "aliases": ["châu âu", "europe"]
+    },
+    {
+      "canonical_name": "Trung Đông",
+      "normalized_key": "trung_dong",
+      "entity_type": "location",
+      "aliases": ["trung đông", "middle east"]
+    },
+    {
+      "canonical_name": "Hà Nội",
+      "normalized_key": "ha_noi",
+      "entity_type": "location",
+      "aliases": ["hà nội", "thủ đô hà nội", "hanoi", "ha noi"]
+    },
+    {
+      "canonical_name": "TP.HCM",
+      "normalized_key": "tp_hcm",
+      "entity_type": "location",
+      "aliases": ["tp.hcm", "tp hcm", "tp. hồ chí minh", "thành phố hồ chí minh", "sài gòn", "ho chi minh city", "hcmc", "saigon"]
+    },
+    {
+      "canonical_name": "Đài Bắc",
+      "normalized_key": "dai_bac",
+      "entity_type": "location",
+      "aliases": ["đài bắc", "taipei"]
+    },
+    {
+      "canonical_name": "Bắc Kinh",
+      "normalized_key": "bac_kinh",
+      "entity_type": "location",
+      "aliases": ["bắc kinh", "beijing"]
+    },
+    {
+      "canonical_name": "Thung lũng Silicon",
+      "normalized_key": "silicon_valley",
+      "entity_type": "location",
+      "aliases": ["thung lũng silicon", "silicon valley"]
+    },
+    {
+      "canonical_name": "Phố Wall",
+      "normalized_key": "wall_street",
+      "entity_type": "location",
+      "aliases": ["phố wall", "wall street"]
+    },
+    {
+      "canonical_name": "Cục Dự trữ Liên bang Mỹ (Fed)",
+      "normalized_key": "fed",
+      "entity_type": "organization",
+      "aliases": ["fed", "the fed", "federal reserve", "u.s. federal reserve", "us federal reserve", "u.s. central bank", "us central bank", "cục dự trữ liên bang", "cục dự trữ liên bang mỹ", "cục dự trữ liên bang hoa kỳ"]
+    },
+    {
+      "canonical_name": "Ngân hàng Nhà nước Việt Nam",
+      "normalized_key": "ngan_hang_nha_nuoc_viet_nam",
+      "entity_type": "organization",
+      "aliases": ["ngân hàng nhà nước", "ngân hàng nhà nước việt nam", "nhnn", "state bank of vietnam", "sbv"]
+    },
+    {
+      "canonical_name": "Ngân hàng Trung ương Châu Âu (ECB)",
+      "normalized_key": "ecb",
+      "entity_type": "organization",
+      "aliases": ["ecb", "european central bank", "ngân hàng trung ương châu âu"]
+    },
+    {
+      "canonical_name": "Ngân hàng Trung ương Nhật Bản (BOJ)",
+      "normalized_key": "boj",
+      "entity_type": "organization",
+      "aliases": ["boj", "bank of japan", "ngân hàng trung ương nhật bản"]
+    },
+    {
+      "canonical_name": "Quỹ Tiền tệ Quốc tế (IMF)",
+      "normalized_key": "imf",
+      "entity_type": "organization",
+      "aliases": ["imf", "international monetary fund", "quỹ tiền tệ quốc tế"]
+    },
+    {
+      "canonical_name": "Ngân hàng Thế giới (WB)",
+      "normalized_key": "world_bank",
+      "entity_type": "organization",
+      "aliases": ["world bank", "wb", "ngân hàng thế giới"]
+    },
+    {
+      "canonical_name": "Tổ chức Thương mại Thế giới (WTO)",
+      "normalized_key": "wto",
+      "entity_type": "organization",
+      "aliases": ["wto", "world trade organization", "tổ chức thương mại thế giới"]
+    },
+    {
+      "canonical_name": "Liên minh Châu Âu (EU)",
+      "normalized_key": "eu",
+      "entity_type": "organization",
+      "aliases": ["eu", "european union", "liên minh châu âu"]
+    },
+    {
+      "canonical_name": "ASEAN",
+      "normalized_key": "asean",
+      "entity_type": "organization",
+      "aliases": ["asean", "hiệp hội các quốc gia đông nam á", "association of southeast asian nations"]
+    },
+    {
+      "canonical_name": "Liên Hợp Quốc (UN)",
+      "normalized_key": "united_nations",
+      "entity_type": "organization",
+      "aliases": ["liên hợp quốc", "liên hiệp quốc", "lhq", "united nations", "u.n."]
+    },
+    {
+      "canonical_name": "Ủy ban Chứng khoán Mỹ (SEC)",
+      "normalized_key": "sec",
+      "entity_type": "organization",
+      "aliases": ["sec", "u.s. securities and exchange commission", "securities and exchange commission", "ủy ban chứng khoán và giao dịch mỹ", "ủy ban chứng khoán mỹ"]
+    },
+    {
+      "canonical_name": "Ủy ban Truyền thông Liên bang Mỹ (FCC)",
+      "normalized_key": "fcc",
+      "entity_type": "organization",
+      "aliases": ["fcc", "federal communications commission", "ủy ban truyền thông liên bang mỹ"]
+    },
+    {
+      "canonical_name": "S&P Global",
+      "normalized_key": "sp_global",
+      "entity_type": "organization",
+      "aliases": ["s&p", "s&p global", "standard & poor's"]
+    },
+    {
+      "canonical_name": "NVIDIA",
+      "normalized_key": "nvidia",
+      "entity_type": "organization",
+      "aliases": ["nvidia", "nvidia corp", "nvidia corporation", "tập đoàn nvidia"]
+    },
+    {
+      "canonical_name": "OpenAI",
+      "normalized_key": "openai",
+      "entity_type": "organization",
+      "aliases": ["openai", "open ai"]
+    },
+    {
+      "canonical_name": "Google",
+      "normalized_key": "google",
+      "entity_type": "organization",
+      "aliases": ["google", "google llc", "alphabet", "alphabet inc"]
+    },
+    {
+      "canonical_name": "Google DeepMind",
+      "normalized_key": "google_deepmind",
+      "entity_type": "organization",
+      "aliases": ["deepmind", "google deepmind"]
+    },
+    {
+      "canonical_name": "Microsoft",
+      "normalized_key": "microsoft",
+      "entity_type": "organization",
+      "aliases": ["microsoft", "microsoft corp", "microsoft corporation"]
+    },
+    {
+      "canonical_name": "Meta",
+      "normalized_key": "meta",
+      "entity_type": "organization",
+      "aliases": ["meta", "meta platforms", "facebook"]
+    },
+    {
+      "canonical_name": "Apple",
+      "normalized_key": "apple",
+      "entity_type": "organization",
+      "aliases": ["apple", "apple inc"]
+    },
+    {
+      "canonical_name": "Amazon",
+      "normalized_key": "amazon",
+      "entity_type": "organization",
+      "aliases": ["amazon", "amazon.com", "aws", "amazon web services"]
+    },
+    {
+      "canonical_name": "Anthropic",
+      "normalized_key": "anthropic",
+      "entity_type": "organization",
+      "aliases": ["anthropic"]
+    },
+    {
+      "canonical_name": "TSMC",
+      "normalized_key": "tsmc",
+      "entity_type": "organization",
+      "aliases": ["tsmc", "taiwan semiconductor manufacturing", "taiwan semiconductor manufacturing company"]
+    },
+    {
+      "canonical_name": "Samsung",
+      "normalized_key": "samsung",
+      "entity_type": "organization",
+      "aliases": ["samsung", "samsung electronics", "tập đoàn samsung"]
+    },
+    {
+      "canonical_name": "SK Hynix",
+      "normalized_key": "sk_hynix",
+      "entity_type": "organization",
+      "aliases": ["sk hynix", "hynix"]
+    },
+    {
+      "canonical_name": "Intel",
+      "normalized_key": "intel",
+      "entity_type": "organization",
+      "aliases": ["intel", "intel corp", "intel corporation"]
+    },
+    {
+      "canonical_name": "AMD",
+      "normalized_key": "amd",
+      "entity_type": "organization",
+      "aliases": ["amd", "advanced micro devices"]
+    },
+    {
+      "canonical_name": "ASML",
+      "normalized_key": "asml",
+      "entity_type": "organization",
+      "aliases": ["asml", "asml holding"]
+    },
+    {
+      "canonical_name": "Huawei",
+      "normalized_key": "huawei",
+      "entity_type": "organization",
+      "aliases": ["huawei", "huawei technologies"]
+    },
+    {
+      "canonical_name": "DeepSeek",
+      "normalized_key": "deepseek",
+      "entity_type": "organization",
+      "aliases": ["deepseek", "deep seek"]
+    },
+    {
+      "canonical_name": "Tesla",
+      "normalized_key": "tesla",
+      "entity_type": "organization",
+      "aliases": ["tesla", "tesla inc"]
+    },
+    {
+      "canonical_name": "SpaceX",
+      "normalized_key": "spacex",
+      "entity_type": "organization",
+      "aliases": ["spacex", "space x"]
+    },
+    {
+      "canonical_name": "FPT",
+      "normalized_key": "fpt",
+      "entity_type": "organization",
+      "aliases": ["fpt", "tập đoàn fpt", "fpt corporation", "fpt software"]
+    },
+    {
+      "canonical_name": "Viettel",
+      "normalized_key": "viettel",
+      "entity_type": "organization",
+      "aliases": ["viettel", "tập đoàn viettel", "tập đoàn công nghiệp - viễn thông quân đội"]
+    },
+    {
+      "canonical_name": "Vingroup",
+      "normalized_key": "vingroup",
+      "entity_type": "organization",
+      "aliases": ["vingroup", "tập đoàn vingroup"]
+    },
+    {
+      "canonical_name": "VinFast",
+      "normalized_key": "vinfast",
+      "entity_type": "organization",
+      "aliases": ["vinfast", "vinfast auto"]
+    },
+    {
+      "canonical_name": "Vietcombank",
+      "normalized_key": "vietcombank",
+      "entity_type": "organization",
+      "aliases": ["vietcombank", "vcb", "ngân hàng ngoại thương việt nam"]
+    },
+    {
+      "canonical_name": "Techcombank",
+      "normalized_key": "techcombank",
+      "entity_type": "organization",
+      "aliases": ["techcombank", "tcb", "ngân hàng kỹ thương việt nam"]
+    },
+    {
+      "canonical_name": "Trí tuệ nhân tạo (AI)",
+      "normalized_key": "ai",
+      "entity_type": "product_tech",
+      "aliases": ["ai", "artificial intelligence", "trí tuệ nhân tạo", "generative ai", "genai"]
+    },
+    {
+      "canonical_name": "Mô hình ngôn ngữ lớn (LLM)",
+      "normalized_key": "llm",
+      "entity_type": "product_tech",
+      "aliases": ["llm", "llms", "large language model", "large language models", "mô hình ngôn ngữ lớn"]
+    },
+    {
+      "canonical_name": "Starlink",
+      "normalized_key": "starlink",
+      "entity_type": "product_tech",
+      "aliases": ["starlink"]
+    },
+    {
+      "canonical_name": "ChatGPT",
+      "normalized_key": "chatgpt",
+      "entity_type": "product_tech",
+      "aliases": ["chatgpt", "chat gpt"]
+    },
+    {
+      "canonical_name": "NVIDIA Blackwell",
+      "normalized_key": "nvidia_blackwell",
+      "entity_type": "product_tech",
+      "aliases": ["blackwell", "nvidia blackwell", "b200", "gb200"]
+    },
+    {
+      "canonical_name": "NVIDIA Rubin",
+      "normalized_key": "nvidia_rubin",
+      "entity_type": "product_tech",
+      "aliases": ["rubin", "nvidia rubin", "vera rubin"]
+    },
+    {
+      "canonical_name": "HBM3e",
+      "normalized_key": "hbm3e",
+      "entity_type": "product_tech",
+      "aliases": ["hbm3e", "hbm3", "hbm4", "high bandwidth memory"]
+    },
+    {
+      "canonical_name": "S&P 500",
+      "normalized_key": "sp_500",
+      "entity_type": "financial_metric",
+      "aliases": ["s&p 500", "s&p500", "sp500", "chỉ số s&p 500"]
+    },
+    {
+      "canonical_name": "VN-Index",
+      "normalized_key": "vn_index",
+      "entity_type": "financial_metric",
+      "aliases": ["vn-index", "vnindex", "vn index", "chỉ số vn-index"]
+    },
+    {
+      "canonical_name": "Nasdaq",
+      "normalized_key": "nasdaq",
+      "entity_type": "financial_metric",
+      "aliases": ["nasdaq", "nasdaq composite", "chỉ số nasdaq"]
+    },
+    {
+      "canonical_name": "Dow Jones",
+      "normalized_key": "dow_jones",
+      "entity_type": "financial_metric",
+      "aliases": ["dow jones", "djia", "chỉ số dow jones"]
+    },
+    {
+      "canonical_name": "GDP",
+      "normalized_key": "gdp",
+      "entity_type": "financial_metric",
+      "aliases": ["gdp", "tổng sản phẩm quốc nội", "gross domestic product"]
+    },
+    {
+      "canonical_name": "CPI",
+      "normalized_key": "cpi",
+      "entity_type": "financial_metric",
+      "aliases": ["cpi", "chỉ số giá tiêu dùng", "consumer price index"]
+    },
+    {
+      "canonical_name": "FDI",
+      "normalized_key": "fdi",
+      "entity_type": "financial_metric",
+      "aliases": ["fdi", "vốn đầu tư trực tiếp nước ngoài", "foreign direct investment"]
+    },
+    {
+      "canonical_name": "Jensen Huang",
+      "normalized_key": "jensen_huang",
+      "entity_type": "person",
+      "aliases": ["jensen huang"]
+    },
+    {
+      "canonical_name": "Sam Altman",
+      "normalized_key": "sam_altman",
+      "entity_type": "person",
+      "aliases": ["sam altman", "samuel altman"]
+    },
+    {
+      "canonical_name": "Donald Trump",
+      "normalized_key": "donald_trump",
+      "entity_type": "person",
+      "aliases": ["donald trump", "trump", "tổng thống trump", "president trump"]
+    },
+    {
+      "canonical_name": "Jerome Powell",
+      "normalized_key": "jerome_powell",
+      "entity_type": "person",
+      "aliases": ["jerome powell", "jay powell", "chủ tịch fed jerome powell"]
+    },
+    {
+      "canonical_name": "Elon Musk",
+      "normalized_key": "elon_musk",
+      "entity_type": "person",
+      "aliases": ["elon musk", "musk"]
+    }
+  ]
+}
