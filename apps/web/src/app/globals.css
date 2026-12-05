@@ -6,6 +6,9 @@
 
 :root {
   color-scheme: light;
+  --font-newsreader: "Newsreader Variable", "Newsreader";
+  --font-be-vietnam: "Be Vietnam Pro";
+  --font-jetbrains-mono: "JetBrains Mono";
   --background: hsl(40 22% 98%);
   --foreground: hsl(222 44% 11%);
   --card: hsl(0 0% 100%);
