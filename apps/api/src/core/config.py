@@ -73,6 +73,7 @@ class Settings(BaseSettings):
     auto_ingest_max_per_source: int = Field(default=12, ge=1, le=50)
     auto_ingest_max_new_articles: int = Field(default=10, ge=1, le=50)
     auto_ingest_timeout_sec: float = Field(default=240.0, ge=30.0, le=900.0)
+    modal_cron_ingest_enabled: bool = Field(default=False)
 
     # Multilingual ONNX Runtime NLP Configuration (Phase 2)
     nlp_sentiment_model_dir: str = Field(default=str(DEFAULT_ARTIFACTS_ROOT / "onnx_int8"))

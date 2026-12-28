@@ -59,3 +59,45 @@ def fastapi_app():  # type: ignore[no-untyped-def]
     from src.main import app as omninews_fastapi_app
 
     return omninews_fastapi_app
+
+
+@app.function(
+    image=image,
+    secrets=[modal.Secret.from_name("omninews-secrets")],
+    volumes={"/app/.cache/huggingface": hf_cache_volume},
+    schedule=modal.Period(minutes=30),
+    memory=8192,
+    cpu=2.0,
+    timeout=420,
+)
+async def run_scheduled_auto_ingest() -> dict[str, object]:
+    """Independent serverless ingestion cron decoupled from ASGI scaledown_window."""
+    os.chdir("/app")
+    if "/app" not in sys.path:
+        sys.path.insert(0, "/app")
+    import asyncio
+
+    from src.core.config import get_settings
+    from src.ingestion.scheduler import BackgroundIngestionScheduler
+
+    settings = get_settings()
+    if not settings.modal_cron_ingest_enabled:
+        return {"status": "disabled", "reason": "MODAL_CRON_INGEST_ENABLED is false"}
+
+    scheduler = BackgroundIngestionScheduler(
+        settings=settings,
+        ingest_lock=asyncio.Lock(),
+    )
+    report = await scheduler.run_once(
+        respect_schedule=True,
+        max_per_source=min(settings.auto_ingest_max_per_source, 4),
+        max_new_articles=min(settings.auto_ingest_max_new_articles, 8),
+    )
+    if report is None:
+        return {"status": "skipped_or_failed"}
+    return {
+        "status": report.status,
+        "run_id": report.run_id,
+        "articles_inserted": report.articles_inserted,
+        "duplicates_skipped": report.duplicates_skipped,
+    }
