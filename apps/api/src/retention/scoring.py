@@ -120,8 +120,9 @@ def score_cluster(items: list[Candidate], settings: Settings) -> dict[UUID, Deci
     valid.sort(key=lambda item: (item.published_at, item.id))
     groups = _publisher_groups(valid, settings.ingest_near_dup_hamming_max)
     diversity = SOURCE_POINTS[min(len(set(groups.values())), 4) - 1]
-    vi = sum(item.lang == "vi" for item in valid)
-    coverage = COVERAGE_POINTS[min(vi, len(valid) - vi, 2)]
+    vi = {groups[item.id] for item in valid if item.lang == "vi"}
+    en = {groups[item.id] for item in valid if item.lang == "en"}
+    coverage = COVERAGE_POINTS[min(len(vi), len(en), 2)]
     significance = SIZE_POINTS[min(len(valid), 6) - 1]
     if valid[-1].published_at - valid[0].published_at >= timedelta(hours=12):
         significance += SPAN_BONUS

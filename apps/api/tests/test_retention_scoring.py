@@ -117,3 +117,13 @@ def test_component_bounds_and_syndication(settings: Settings) -> None:
     single = score_cluster([article(0)], settings)[article(0).id]
     assert single.retain_until == START + timedelta(days=7)
     assert single.importance_score == 40
+
+
+def test_cross_language_counts_independent_publishers(settings: Settings) -> None:
+    items = [
+        article(0),
+        article(1),
+        replace(article(2, "en"), source_slug="press_world"),
+        replace(article(3, "en"), source_slug="press_tech"),
+    ]
+    assert score_cluster(items, settings)[items[0].id].score_breakdown["bilingual_coverage"] == 15
