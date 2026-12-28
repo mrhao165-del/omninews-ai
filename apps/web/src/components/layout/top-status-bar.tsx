@@ -50,6 +50,7 @@ export function TopSystemStatusBar({
   const [mounted, setMounted] = React.useState(false);
   const [health, setHealth] = React.useState<SystemHealthResponse | null>(null);
   const [offline, setOffline] = React.useState(false);
+  const [warmingUp, setWarmingUp] = React.useState(false);
   const [refreshing, setRefreshing] = React.useState(false);
   const [triggeringIngest, setTriggeringIngest] = React.useState(false);
   const [pendingFreshCount, setPendingFreshCount] = React.useState(0);
@@ -109,11 +110,42 @@ export function TopSystemStatusBar({
       if (controller.signal.aborted) return;
       setHealth(data);
       setOffline(false);
+      setWarmingUp(false);
       handleDetectedNewArticles(data);
     } catch (err: unknown) {
       if (err instanceof ApiAbortError || controller.signal.aborted) {
         return;
       }
+      // Single quiet retry during serverless cold-start wake-up before surfacing Offline
+      if (lastSeenRunIdRef.current === null) {
+        setWarmingUp(true);
+        await new Promise<void>((resolve) => {
+          const t = window.setTimeout(resolve, 1_500);
+          controller.signal.addEventListener(
+            "abort",
+            () => {
+              window.clearTimeout(t);
+              resolve();
+            },
+            { once: true }
+          );
+        });
+        if (controller.signal.aborted) return;
+        try {
+          const retryData = await getSystemHealth(controller.signal);
+          if (controller.signal.aborted) return;
+          setHealth(retryData);
+          setOffline(false);
+          setWarmingUp(false);
+          handleDetectedNewArticles(retryData);
+          return;
+        } catch (retryErr: unknown) {
+          if (retryErr instanceof ApiAbortError || controller.signal.aborted) {
+            return;
+          }
+        }
+      }
+      setWarmingUp(false);
       setOffline(true);
     } finally {
       if (inFlightControllerRef.current === controller) {
@@ -404,9 +436,14 @@ export function TopSystemStatusBar({
               <span className="inline-flex items-center gap-2 text-xs text-muted-foreground">
                 <span
                   aria-hidden="true"
-                  className="size-1.5 rounded-full bg-muted-foreground/40"
+                  className={cn(
+                    "size-1.5 rounded-full",
+                    warmingUp ? "animate-pulse bg-primary" : "bg-muted-foreground/40"
+                  )}
                 />
-                <span className="hidden sm:inline">Đang đồng bộ…</span>
+                <span className="hidden sm:inline">
+                  {warmingUp ? "Đang đánh thức máy chủ…" : "Đang đồng bộ…"}
+                </span>
               </span>
             )}
 
