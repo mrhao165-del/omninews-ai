@@ -18,6 +18,7 @@ from src.db.models import Article, ArticleEntity, Entity, RetentionLog, Source
 from src.db.models import ArticleRetentionDecision as Row
 from src.ingestion.quality_gate import compute_text_simhash
 from src.retention.scoring import Candidate, Decision, score_cluster, score_cluster_detailed
+from src.retention.semantic_v3 import is_v3_semantic_policy, score_cluster_semantic_v3
 from src.retention.single_source_v2 import is_v2_single_source_policy
 
 Factory = async_sessionmaker[AsyncSession]
@@ -139,8 +140,89 @@ def _compute_detailed(
     return decisions, diagnostics
 
 
+async def _compute_semantic_v3(
+    articles: list[tuple[Article, str, Row | None]],
+    entities: dict[UUID, set[str]],
+    mentions: dict[str, list[tuple[datetime, UUID]]],
+    cfg: Settings,
+    now: datetime,
+    *,
+    allow_llm: bool,
+    llm_router: Any = None,
+) -> dict[UUID, Decision]:
+    groups: dict[UUID, list[Candidate]] = defaultdict(list)
+    cached: dict[UUID, Decision] = {}
+    for a, slug, old in articles:
+        published = ensure_utc(a.published_at)
+        end = min(now, published + timedelta(days=7))
+        start = end - timedelta(days=7)
+        names = frozenset(entities.get(a.id, ()))
+        relevant = frozenset(
+            name
+            for name in names
+            if len({cid for at, cid in mentions[name] if start <= at <= end}) >= 3
+        )
+        same_ver = old is not None and old.policy_version == cfg.news_retention_policy_version
+        locked = old.retention_tier if (same_ver and old is not None and old.finalized) else None
+        if (
+            same_ver
+            and old is not None
+            and old.importance_score is not None
+            and old.retention_tier in {"standard", "important", "high_value"}
+            and old.retain_until is not None
+        ):
+            cached[a.id] = Decision(
+                importance_score=int(old.importance_score),
+                retention_tier=str(old.retention_tier),
+                score_breakdown=dict(old.score_breakdown or {}),
+                decision_reasons=list(old.decision_reasons or []),
+                retain_until=ensure_utc(old.retain_until),
+                is_cluster_representative=bool(old.is_cluster_representative),
+            )
+        clustering_ok = a.cluster_id is not None and a.chunk_count > 0
+        groups[a.cluster_id or a.id].append(
+            Candidate(
+                a.id,
+                published,
+                a.lang,
+                slug,
+                a.title,
+                a.lead_excerpt,
+                a.clean_content,
+                a.event_embedding,
+                names,
+                relevant,
+                compute_text_simhash(a.clean_content),
+                locked,
+                cluster_id=a.cluster_id,
+                clustering_verified=clustering_ok,
+            )
+        )
+
+    sem = asyncio.Semaphore(cfg.news_retention_v3_llm_concurrency)
+    result: dict[UUID, Decision] = {}
+    for members in groups.values():
+        d_map, _ = await score_cluster_semantic_v3(
+            members,
+            cfg,
+            router=llm_router,
+            cached_decisions=cached,
+            allow_llm=allow_llm,
+            semaphore=sem,
+        )
+        result.update(d_map)
+    return result
+
+
 async def _score_batch(
-    session: AsyncSession, groups: list[UUID], cfg: Settings, now: datetime, *, write: bool
+    session: AsyncSession,
+    groups: list[UUID],
+    cfg: Settings,
+    now: datetime,
+    *,
+    write: bool,
+    allow_llm: bool = False,
+    llm_router: Any = None,
 ) -> list[dict[str, Any]]:
     stmt = (
         select(Article, Source.slug, Row)
@@ -178,7 +260,18 @@ async def _score_batch(
         ):
             if cid is not None:
                 mentions[name].append((ensure_utc(at), cid))
-    scores = await asyncio.to_thread(_compute, articles, entities, mentions, cfg, now)
+    if is_v3_semantic_policy(cfg.news_retention_policy_version):
+        scores = await _compute_semantic_v3(
+            articles,
+            entities,
+            mentions,
+            cfg,
+            now,
+            allow_llm=allow_llm,
+            llm_router=llm_router,
+        )
+    else:
+        scores = await asyncio.to_thread(_compute, articles, entities, mentions, cfg, now)
     results = []
     for a, slug, old in articles:
         if old and old.finalized and old.policy_version == cfg.news_retention_policy_version:
@@ -256,6 +349,8 @@ async def score_articles(
     preview: bool = False,
     now: datetime | None = None,
     ids: list[UUID] | None = None,
+    allow_llm: bool = False,
+    llm_router: Any = None,
 ) -> dict[str, Any]:
     if backfill and ids is not None:
         raise ValueError("Backfill must cover the whole archive")
@@ -291,7 +386,13 @@ async def score_articles(
         async with factory.begin() as session:
             items.extend(
                 await _score_batch(
-                    session, groups[start : start + 100], cfg, now, write=not preview
+                    session,
+                    groups[start : start + 100],
+                    cfg,
+                    now,
+                    write=not preview,
+                    allow_llm=allow_llm,
+                    llm_router=llm_router,
                 )
             )
     if not preview:

@@ -2469,7 +2469,13 @@ async def cmd_archive(args: argparse.Namespace) -> int:
     factory = get_session_factory()
     if args.command == "score-articles":
         if args.dry_run:
-            report = await score_articles(factory, cfg, backfill=True, preview=True)
+            report = await score_articles(
+                factory,
+                cfg,
+                backfill=True,
+                preview=True,
+                allow_llm=bool(getattr(args, "allow_llm", False)),
+            )
         else:
             report = await run_scoring(factory, cfg, backfill=True)
     else:
@@ -2663,6 +2669,11 @@ def main() -> int:
     modes = scoring.add_mutually_exclusive_group(required=True)
     modes.add_argument("--dry-run", action="store_true")
     modes.add_argument("--backfill", action="store_true")
+    scoring.add_argument(
+        "--allow-llm",
+        action="store_true",
+        help="Allow LLM calls when previewing v3-semantic-* with --dry-run",
+    )
     subparsers.add_parser("retention-report")
     explain = subparsers.add_parser("explain-retention")
     explain.add_argument("--article-id", type=UUID, required=True)

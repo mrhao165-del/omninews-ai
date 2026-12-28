@@ -259,7 +259,13 @@ async def run_scoring(
             info["payload_indexes"]
         ):
             raise RuntimeError("Archive payload indexes missing")
-        result = await score_articles(factory, cfg, backfill=backfill, now=now)
+        result = await score_articles(
+            factory,
+            cfg,
+            backfill=backfill,
+            now=now,
+            allow_llm=backfill or cfg.news_retention_v3_cron_llm_enabled,
+        )
         result.update(await sync_decisions(factory, cfg, client, limit=None if backfill else 500))
         async with factory.begin() as session:
             session.add(

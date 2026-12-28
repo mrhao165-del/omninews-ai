@@ -344,6 +344,7 @@ class AsyncIngestionPipeline:
                     async_sessionmaker(session.bind, expire_on_commit=False),
                     self.settings,
                     ids=inserted_ids,
+                    allow_llm=True,
                 )
             except Exception as exc:
                 # Committed ingestion is independent. Missing decisions retry hourly.

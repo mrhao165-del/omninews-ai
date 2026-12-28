@@ -483,13 +483,18 @@ def is_v2_single_source_policy(policy_version: str) -> bool:
 
 def compute_policy_config_hash(settings: Settings) -> str:
     """Deterministic SHA-256 hash of the active scoring/retention policy configuration."""
+    ver = settings.news_retention_policy_version.strip()
+    if ver.startswith("v3-semantic-"):
+        from src.retention.semantic_v3 import V3_RULESET_REVISION
+
+        ruleset_rev = V3_RULESET_REVISION
+    elif is_v2_single_source_policy(ver):
+        ruleset_rev = V2_RULESET_REVISION
+    else:
+        ruleset_rev = "v1-baseline"
     payload = {
         "policy_version": settings.news_retention_policy_version,
-        "ruleset_revision": (
-            V2_RULESET_REVISION
-            if is_v2_single_source_policy(settings.news_retention_policy_version)
-            else "v1-baseline"
-        ),
+        "ruleset_revision": ruleset_rev,
         "retention_days": settings.news_retention_days,
         "important_retention_days": settings.news_important_retention_days,
         "high_value_retention_days": settings.news_high_value_retention_days,
