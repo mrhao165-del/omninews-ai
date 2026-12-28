@@ -5,7 +5,7 @@ from datetime import UTC, datetime, timedelta
 
 import structlog
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.config import Settings
@@ -13,11 +13,15 @@ from src.core.read_cache import invalidate_read_caches
 from src.db.models import Source
 from src.db.seed_sources import seed_default_sources
 from src.db.session import get_session_factory
+from src.ingestion.lease import (
+    finalize_ingestion_lease,
+    release_aborted_ingestion_lease,
+    try_acquire_ingestion_lease,
+)
 from src.ingestion.pipeline import AsyncIngestionPipeline
 from src.ingestion.schemas import IngestionBatchReport
 
 logger = structlog.get_logger(__name__)
-_PG_INGEST_ADVISORY_LOCK_KEY = 738291041
 
 
 class AutoIngestStatus(BaseModel):
@@ -164,26 +168,17 @@ class BackgroundIngestionScheduler:
         async with self.ingest_lock:
             self._running = True
             self._next_run_at = None
-            advisory_acquired = False
-            is_pg = False
+            lease_ttl_sec = max(int(self.settings.auto_ingest_timeout_sec) + 30, 390)
 
             try:
                 async with factory() as session:
-                    dialect = (
-                        session.bind.dialect.name if session.bind is not None else "postgresql"
+                    lease_run_id = await try_acquire_ingestion_lease(
+                        session,
+                        lease_ttl_sec=lease_ttl_sec,
                     )
-                    is_pg = dialect == "postgresql"
-                    if is_pg:
-                        advisory_acquired = bool(
-                            await session.scalar(
-                                text("SELECT pg_try_advisory_lock(:key)").bindparams(
-                                    key=_PG_INGEST_ADVISORY_LOCK_KEY
-                                )
-                            )
-                        )
-                        if not advisory_acquired:
-                            logger.info("auto_ingest_skipped_pg_advisory_lock_busy")
-                            return None
+                    if lease_run_id is None:
+                        logger.info("auto_ingest_skipped_db_lease_busy")
+                        return None
 
                     try:
                         total_sources = int(
@@ -196,6 +191,7 @@ class BackgroundIngestionScheduler:
                         report = await asyncio.wait_for(
                             pipeline.run(
                                 session,
+                                run_id=lease_run_id,
                                 max_per_source=max_per_source,
                                 max_new_articles=max_new_articles,
                                 respect_schedule=respect_schedule,
@@ -203,6 +199,7 @@ class BackgroundIngestionScheduler:
                             ),
                             timeout=self.settings.auto_ingest_timeout_sec,
                         )
+                        await finalize_ingestion_lease(session, lease_run_id, report=report)
                         self._consecutive_failures = 0
                         self.record_external_report(report)
                         invalidate_read_caches()
@@ -215,14 +212,13 @@ class BackgroundIngestionScheduler:
                             duplicates=report.duplicates_skipped,
                         )
                         return report
-                    finally:
-                        if is_pg and advisory_acquired:
-                            with contextlib.suppress(Exception):
-                                await session.execute(
-                                    text("SELECT pg_advisory_unlock(:key)").bindparams(
-                                        key=_PG_INGEST_ADVISORY_LOCK_KEY
-                                    )
-                                )
+                    except BaseException as exc:
+                        await release_aborted_ingestion_lease(
+                            session,
+                            lease_run_id,
+                            error_message=f"{type(exc).__name__}: {exc}",
+                        )
+                        raise
             except asyncio.CancelledError:
                 raise
             except Exception as exc:

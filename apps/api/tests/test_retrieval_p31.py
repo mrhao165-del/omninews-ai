@@ -381,12 +381,13 @@ async def test_hybrid_retriever_ablation_modes_diversity_and_filters() -> None:
         assert len(res_cluster.sources) == 1
         assert res_cluster.sources[0].cluster_id == str(cluster_sap)
 
+        # NEWS-05: 7-day retention ceiling blocks 12-day-old chunks even when time_window_hours=None
         res_archive = await retriever.retrieve(
             user_question="Legacy ERP maintenance schedules 2024",
             filters=SearchFilters(time_window_hours=None, entities_normalized=["SAP"]),
             reference_time=ref_now,
         )
-        assert any(s.article_id == str(art_en_old) for s in res_archive.sources)
+        assert all(s.article_id != str(art_en_old) for s in res_archive.sources)
     finally:
         await qdrant.close()
 

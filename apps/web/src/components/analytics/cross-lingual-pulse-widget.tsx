@@ -151,12 +151,10 @@ function PulseAnalyticsBody({
 export function CrossLingualPulseWidget({
   pulse,
   activeEntity,
-  autoWidenedFrom24h = false,
   layout = "rail",
 }: {
   pulse: PulseWidgetSummary;
   activeEntity?: string;
-  autoWidenedFrom24h?: boolean;
   layout?: "rail" | "collapsible";
 }) {
   const windowLabel =
@@ -225,7 +223,6 @@ export function CrossLingualPulseWidget({
           </h2>
           <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
             {windowLabel}
-            {autoWidenedFrom24h ? " · mở rộng" : ""}
           </span>
         </div>
 

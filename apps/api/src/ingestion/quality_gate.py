@@ -1,12 +1,13 @@
 import hashlib
 import re
 import unicodedata
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Literal
 
 from pydantic import BaseModel
 
 from src.core.config import Settings
+from src.core.retention import compute_retention_cutoff, ensure_utc, get_utc_now
 from src.ingestion.sanitizer import (
     _VI_SPECIFIC_CHARS,
     detect_strict_article_lang,
@@ -262,7 +263,8 @@ class QualityGateConfig(BaseModel):
     min_sentences: int = 3
     min_alpha_ratio: float = 0.55
     enforce_title_body_coherence: bool = True
-    max_age_days: int | None = 14
+    max_age_days: int | None = 7
+    require_published_at: bool = False
 
     @classmethod
     def from_settings(
@@ -282,8 +284,9 @@ class QualityGateConfig(BaseModel):
         max_age = (
             None
             if ignore_age_limit or not settings.should_enforce_freshness
-            else settings.ingest_max_article_age_days
+            else min(settings.ingest_max_article_age_days, settings.news_retention_days)
         )
+        require_pub = max_age is not None
 
         # Scale down ONLY for explicit low-char legacy unit tests; keep full strictness otherwise.
         if not strict and min_chars < 300:
@@ -296,6 +299,7 @@ class QualityGateConfig(BaseModel):
                 min_sentences=1,
                 enforce_title_body_coherence=False,
                 max_age_days=max_age,
+                require_published_at=require_pub,
             )
 
         min_words = 45 if is_prebuilt_abstract else settings.ingest_min_word_count
@@ -308,6 +312,7 @@ class QualityGateConfig(BaseModel):
             min_sentences=settings.ingest_min_sentences,
             enforce_title_body_coherence=True,
             max_age_days=max_age,
+            require_published_at=require_pub,
         )
 
 
@@ -336,7 +341,7 @@ def evaluate_article_quality(
 ) -> QualityVerdict:
     """Evaluate a sanitized article strictly across quality, language, freshness, and coherence."""
     cfg = config or QualityGateConfig()
-    now = reference_now or datetime.now(UTC)
+    now = ensure_utc(reference_now) if reference_now is not None else get_utc_now()
 
     norm_title = _WS_RE.sub(" ", title).strip()
     norm_content = clean_content.strip()
@@ -453,12 +458,17 @@ def evaluate_article_quality(
                 detail="Vietnamese feed article missing expected Vietnamese diacritics.",
             )
 
-    # Layer 7: Publication date sanity & freshness
-    norm_pub = published_at or now
-    if norm_pub.tzinfo is None:
-        norm_pub = norm_pub.replace(tzinfo=UTC)
+    # Layer 7: Publication date sanity & 7-day rolling retention freshness
+    if published_at is None:
+        if cfg.require_published_at:
+            return QualityVerdict(
+                passed=False,
+                reason="invalid_or_stale_date",
+                detail="Missing verifiable publication date from feed and article metadata.",
+            )
+        norm_pub = now
     else:
-        norm_pub = norm_pub.astimezone(UTC)
+        norm_pub = ensure_utc(published_at)
 
     if norm_pub > now + timedelta(hours=24):
         return QualityVerdict(
@@ -469,12 +479,16 @@ def evaluate_article_quality(
     if norm_pub > now + timedelta(minutes=15):
         norm_pub = now
 
-    if cfg.max_age_days is not None and norm_pub < now - timedelta(days=cfg.max_age_days):
-        return QualityVerdict(
-            passed=False,
-            reason="invalid_or_stale_date",
-            detail=f"Article older than {cfg.max_age_days} days.",
-        )
+    if cfg.max_age_days is not None:
+        cutoff_dt = compute_retention_cutoff(now, retention_days=cfg.max_age_days)
+        if norm_pub < cutoff_dt:
+            return QualityVerdict(
+                passed=False,
+                reason="invalid_or_stale_date",
+                detail=(
+                    f"Article older than {cfg.max_age_days} days (cutoff {cutoff_dt.isoformat()})."
+                ),
+            )
 
     # Layer 8: Title-Body Coherence & Fingerprinting
     if cfg.enforce_title_body_coherence:

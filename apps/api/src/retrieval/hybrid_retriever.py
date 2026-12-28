@@ -21,6 +21,7 @@ from qdrant_client.models import (
 )
 
 from src.core.config import Settings, get_settings
+from src.core.retention import compute_retention_cutoff, ensure_utc, get_utc_now
 from src.nlp.canonicalizer import EntityCanonicalizer
 from src.nlp.schemas import HybridVectorEmbedding, RerankItem, SentimentLabel
 from src.nlp.service import get_nlp_service
@@ -127,23 +128,29 @@ def build_qdrant_filter(
     *,
     canonicalizer: EntityCanonicalizer,
     reference_time: datetime | None = None,
+    retention_days: int = 7,
 ) -> tuple[Filter | None, list[str]]:
-    """Translate SearchFilters into an indexed Qdrant Filter and return resolved entity keys."""
-    if filters is None:
-        return None, []
-
+    """Translate SearchFilters into an indexed Qdrant Filter enforcing the <=7-day retention cap."""
     conditions: list[FieldCondition] = []
-    now_utc = reference_time.astimezone(UTC) if reference_time is not None else datetime.now(UTC)
+    now_utc = ensure_utc(reference_time) if reference_time is not None else get_utc_now()
+    retention_cutoff = compute_retention_cutoff(now_utc, retention_days=retention_days)
 
-    if filters.time_window_hours is not None:
-        cutoff_dt = now_utc - timedelta(hours=filters.time_window_hours)
-        cutoff_ts = int(cutoff_dt.timestamp())
-        conditions.append(
-            FieldCondition(
-                key="published_at_ts",
-                range=Range(gte=float(cutoff_ts)),
-            )
+    if filters is not None and filters.time_window_hours is not None:
+        requested_cutoff = now_utc - timedelta(hours=filters.time_window_hours)
+        effective_cutoff = max(retention_cutoff, requested_cutoff)
+    else:
+        effective_cutoff = retention_cutoff
+
+    cutoff_ts = int(effective_cutoff.timestamp())
+    conditions.append(
+        FieldCondition(
+            key="published_at_ts",
+            range=Range(gte=float(cutoff_ts)),
         )
+    )
+
+    if filters is None:
+        return Filter(must=list(conditions)), []
 
     if filters.topics:
         unique_topics = list(dict.fromkeys(filters.topics))
@@ -303,10 +310,22 @@ class HybridNewsRetriever:
         clean_vi = unicodedata.normalize("NFC", query_vi or clean_question).strip()
         clean_en = unicodedata.normalize("NFC", query_en or "").strip()
 
+        now_utc = ensure_utc(reference_time) if reference_time is not None else get_utc_now()
+        retention_cutoff = compute_retention_cutoff(now_utc, settings=self.settings)
+        if filters is not None and filters.time_window_hours is not None:
+            min_allowed_ts = int(
+                max(
+                    retention_cutoff, now_utc - timedelta(hours=filters.time_window_hours)
+                ).timestamp()
+            )
+        else:
+            min_allowed_ts = int(retention_cutoff.timestamp())
+
         qdrant_filter, resolved_entities = build_qdrant_filter(
             filters,
             canonicalizer=nlp.canonicalizer,
-            reference_time=reference_time,
+            reference_time=now_utc,
+            retention_days=self.settings.news_retention_days,
         )
 
         if not clean_vi and not clean_en:
@@ -398,8 +417,8 @@ class HybridNewsRetriever:
 
         qdrant_rrf_ms = round((time.perf_counter() - t_qdrant) * 1000.0, 2)
 
-        # Drop empty-excerpt candidates defensively
-        candidates = [c for c in candidates if c.excerpt]
+        # Drop empty-excerpt and out-of-window expired candidates defensively
+        candidates = [c for c in candidates if c.excerpt and c.published_at_ts >= min_allowed_ts]
         vi_cand_count = sum(1 for c in candidates if c.lang == "vi")
         en_cand_count = sum(1 for c in candidates if c.lang == "en")
 

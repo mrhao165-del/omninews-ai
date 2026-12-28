@@ -94,6 +94,7 @@ markers = [
     "onnx: tests requiring local ONNX INT8 model weights under packages/nlp_training/artifacts",
     "live_llm: tests calling live external LLM APIs",
     "security: red-teaming prompt injection, SQLi, SSRF, and auth security tests",
+    "pg_integration: tests requiring live local/CI PostgreSQL 16 and Qdrant server containers",
 ]
 
 [tool.coverage.run]

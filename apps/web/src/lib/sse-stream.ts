@@ -56,11 +56,14 @@ function parseSseFrame(rawFrame: string): ChatSSEEvent | null {
   }
 }
 
+export const DEFAULT_SSE_CONNECT_TIMEOUT_MS = 30_000;
+export const DEFAULT_SSE_IDLE_TIMEOUT_MS = 45_000;
+
 export async function consumeChatSseStream({
   payload,
   signal: outerSignal,
-  connectTimeoutMs = 20_000,
-  idleTimeoutMs = 45_000,
+  connectTimeoutMs = DEFAULT_SSE_CONNECT_TIMEOUT_MS,
+  idleTimeoutMs = DEFAULT_SSE_IDLE_TIMEOUT_MS,
   onEvent,
 }: StreamChatOptions): Promise<StreamChatSummary> {
   if (outerSignal?.aborted) {

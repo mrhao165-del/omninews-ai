@@ -1,5 +1,6 @@
 import asyncio
 import email.utils
+import re
 from datetime import UTC, datetime
 from typing import Any, Literal
 from urllib.parse import urlparse
@@ -10,6 +11,7 @@ import trafilatura
 
 from src.core.config import Settings, get_settings
 from src.core.network_security import is_safe_public_http_url, safe_fetch_html_document
+from src.core.retention import compute_retention_cutoff, ensure_utc, get_utc_now
 from src.db.models import Source
 from src.ingestion.quality_gate import QualityGateConfig, evaluate_article_quality
 from src.ingestion.sanitizer import (
@@ -66,6 +68,32 @@ def _parse_feed_sync(raw_bytes: bytes) -> feedparser.FeedParserDict:
     return feedparser.parse(raw_bytes)
 
 
+_HTML_DATE_PATTERNS: tuple[re.Pattern[str], ...] = (
+    re.compile(
+        r'<meta[^>]+(?:property|name)=["\'](?:article:published_time|og:published_time|pubdate|publish-date|date)["\'][^>]+content=["\']([^"\']+)["\']',
+        flags=re.IGNORECASE,
+    ),
+    re.compile(
+        r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+(?:property|name)=["\'](?:article:published_time|og:published_time|pubdate|publish-date|date)["\']',
+        flags=re.IGNORECASE,
+    ),
+    re.compile(r'"datePublished"\s*:\s*"([^"]+)"', flags=re.IGNORECASE),
+    re.compile(r'<time[^>]+datetime=["\']([^"\']+)["\']', flags=re.IGNORECASE),
+)
+
+
+def _extract_html_fallback_date(html_text: str) -> datetime | None:
+    """Fallback HTML parser for article published timestamps when RSS & Trafilatura omit them."""
+    head_slice = html_text[:60_000]
+    for pat in _HTML_DATE_PATTERNS:
+        m = pat.search(head_slice)
+        if m:
+            dt = parse_timestamp_utc(m.group(1))
+            if dt is not None:
+                return dt
+    return None
+
+
 def _extract_trafilatura_sync(
     html_text: str,
     url: str,
@@ -92,6 +120,8 @@ def _extract_trafilatura_sync(
     meta_title = getattr(metadata, "title", None) if metadata else None
     meta_author = getattr(metadata, "author", None) if metadata else None
     meta_date = parse_timestamp_utc(getattr(metadata, "date", None) if metadata else None)
+    if meta_date is None:
+        meta_date = _extract_html_fallback_date(html_text)
     return extracted, meta_title, meta_author, meta_date
 
 
@@ -244,6 +274,22 @@ async def fetch_and_clean_candidate(
     Returns (payload, status) where status is 'ok' or a deterministic RejectionReason string.
     """
     eff_settings = settings or get_settings()
+    ref_now = get_utc_now()
+
+    # Reject feed candidates that are already expired before fetching HTML or running ONNX.
+    if (
+        not ignore_age_limit
+        and eff_settings.should_enforce_freshness
+        and candidate.published_at_hint is not None
+    ):
+        retention_days = min(
+            eff_settings.ingest_max_article_age_days,
+            eff_settings.news_retention_days,
+        )
+        cutoff_dt = compute_retention_cutoff(ref_now, retention_days=retention_days)
+        if ensure_utc(candidate.published_at_hint) < cutoff_dt:
+            return None, "invalid_or_stale_date"
+
     raw_content: str | None = candidate.prebuilt_content
     meta_title: str | None = None
     meta_author: str | None = None
@@ -294,6 +340,7 @@ async def fetch_and_clean_candidate(
         summary_hint=candidate.summary_hint,
         fallback_lang=candidate.source_lang,
         config=gate_config,
+        reference_now=ref_now,
     )
     if not verdict.passed or verdict.detected_lang is None:
         return None, verdict.reason or "low_prose_quality"
@@ -316,7 +363,7 @@ async def fetch_and_clean_candidate(
         lead_excerpt=verdict.clean_lead or None,
         clean_content=clean_content,
         author=author,
-        published_at=verdict.normalized_published_at or datetime.now(UTC),
+        published_at=verdict.normalized_published_at or ref_now,
         topic=resolved_topic,
         simhash=verdict.simhash,
         title_fingerprint=verdict.title_fingerprint,

@@ -8,9 +8,12 @@ import {
 } from "@/lib/api-client";
 import { isSafeHttpUrl } from "@/lib/formatters";
 import {
+  ArticleFeedItemSchema,
+  ArticleListResponseSchema,
   EvalCompareResponseSchema,
   EventClusterDetailResponseSchema,
   EventListResponseSchema,
+  FeedViewModeSchema,
   PulseAnalyticsResponseSchema,
   SystemHealthResponseSchema,
   ThreadHistoryResponseSchema,
@@ -112,6 +115,35 @@ describe("schemas-contract & formatters", () => {
         total: 0,
         page: 1,
         page_size: 12,
+        has_next: false,
+      }).success
+    ).toBe(true);
+
+    expect(FeedViewModeSchema.safeParse("articles").success).toBe(true);
+    expect(FeedViewModeSchema.safeParse("events").success).toBe(true);
+    expect(FeedViewModeSchema.safeParse("invalid").success).toBe(false);
+
+    expect(
+      ArticleFeedItemSchema.safeParse({
+        id: "22222222-2222-4222-8222-222222222221",
+        title: "Bài báo đơn lẻ chưa gom cụm",
+        lead_excerpt: "Đoạn tóm tắt ngắn gọn.",
+        canonical_url: "https://vnexpress.net/sample.html",
+        source_name: "VnExpress",
+        lang: "vi",
+        published_at: "2026-12-28T10:00:00Z",
+        topic: "tech_ai",
+        sentiment_label: "positive",
+        cluster_id: null,
+      }).success
+    ).toBe(true);
+
+    expect(
+      ArticleListResponseSchema.safeParse({
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 20,
         has_next: false,
       }).success
     ).toBe(true);
