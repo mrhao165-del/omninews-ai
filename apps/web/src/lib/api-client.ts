@@ -23,6 +23,14 @@ import {
 
 const DEFAULT_API_BASE_URL = "http://127.0.0.1:8000";
 
+export const API_TIMEOUT_MS = {
+  health: 15_000,
+  feedRead: 20_000,
+  threadHistory: 15_000,
+  evalBenchmark: 12_000,
+  evalCompare: 90_000,
+} as const;
+
 export function getApiBaseUrl(): string {
   const configured =
     typeof window === "undefined"
@@ -222,7 +230,7 @@ export async function getSystemHealth(
     SystemHealthResponseSchema,
     {
       cache: "no-store",
-      timeoutMs: 8_000,
+      timeoutMs: API_TIMEOUT_MS.health,
       signal,
     }
   );
@@ -254,7 +262,7 @@ export async function getPulseAnalytics(
     PulseAnalyticsResponseSchema,
     {
       ...readCacheOptions(30),
-      timeoutMs: 12_000,
+      timeoutMs: API_TIMEOUT_MS.feedRead,
       signal,
     }
   );
@@ -292,7 +300,7 @@ export async function getEventsList(
     EventListResponseSchema,
     {
       ...readCacheOptions(30),
-      timeoutMs: 12_000,
+      timeoutMs: API_TIMEOUT_MS.feedRead,
       signal,
     }
   );
@@ -307,7 +315,7 @@ export async function getEventClusterDetail(
     EventClusterDetailResponseSchema,
     {
       ...readCacheOptions(30),
-      timeoutMs: 12_000,
+      timeoutMs: API_TIMEOUT_MS.feedRead,
       signal,
     }
   );
@@ -322,7 +330,7 @@ export async function getThreadHistory(
     ThreadHistoryResponseSchema,
     {
       cache: "no-store",
-      timeoutMs: 10_000,
+      timeoutMs: API_TIMEOUT_MS.threadHistory,
       signal,
     }
   );
@@ -340,7 +348,7 @@ export async function compareRagPipelines(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
       cache: "no-store",
-      timeoutMs: 90_000,
+      timeoutMs: API_TIMEOUT_MS.evalCompare,
       signal,
     }
   );
@@ -354,7 +362,7 @@ export async function getEvalBenchmark(
     EvalBenchmarkResponseSchema,
     {
       cache: "no-store",
-      timeoutMs: 8_000,
+      timeoutMs: API_TIMEOUT_MS.evalBenchmark,
       signal,
     }
   );
