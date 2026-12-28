@@ -62,6 +62,7 @@ def select_representatives(
     precomputed_tiers: dict[UUID, str] | None = None,
     scores_override: dict[UUID, int] | None = None,
     use_canonical_numbers: bool = False,
+    blocked_promotion_ids: set[UUID] | None = None,
 ) -> dict[UUID, tuple[str, str]]:
     """Return (tier, reason) per ID. Input order breaks rank ties chronologically."""
     scores = (
@@ -106,6 +107,9 @@ def select_representatives(
 
         # Only rerank after an acceptance, at most five times per cluster.
         for item in sorted(remaining, key=rank, reverse=True):
+            if blocked_promotion_ids and item.id in blocked_promotion_ids:
+                decisions[item.id] = ("standard", "repost_blocked")
+                continue
             own = tier(item)
             inherited = bool(selected) and item.lang not in languages
             if inherited:

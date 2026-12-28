@@ -310,3 +310,77 @@ def test_verify_shadow_window_rejects_bunched_gaps_drift_and_accepts_72h(tmp_pat
     assert res_ok["unique_hourly_slots"] == 73
     assert res_ok["elapsed_hours"] == 72.0
     assert res_ok["gaps"] == 0
+
+
+@pytest.mark.asyncio
+async def test_shadow_mode_durable_db_persistence_and_verify_from_db() -> None:
+    """Modal serverless shadow ticks persist durably in retention_logs and verify from DB."""
+    from src.db.models import RetentionLog
+    from src.retention.shadow import verify_shadow_window_from_db
+
+    engine, sf = await _make_mem_db()
+    qdrant = AsyncQdrantClient(location=":memory:")
+    now = datetime(2026, 12, 28, 12, 15, tzinfo=UTC)
+    cfg = Settings(
+        _env_file=None,
+        app_env="test",
+        qdrant_collection="shadow_db_persist_test",
+        news_retention_policy_version=V2_DEFAULT_POLICY_VERSION,
+        news_importance_scoring_enabled=False,
+        news_intelligent_retention_enabled=True,
+        news_retention_shadow_mode=True,
+        news_retention_delete_enabled=False,
+    )
+    try:
+        await ensure_qdrant_collection(qdrant, cfg.qdrant_collection)
+        # 1. read_only=True MUST NOT write to retention_logs even when persist_to_db=True
+        await run_shadow_observation_tick(
+            sf,
+            cfg,
+            qdrant_client=qdrant,
+            now_utc=now,
+            git_sha="sha_db",
+            read_only=True,
+            persist_to_db=True,
+        )
+        async with sf() as s:
+            assert len(list((await s.scalars(select(RetentionLog))).all())) == 0
+
+        # 2. shadow_observe with persist_to_db=True persists 3 consecutive hourly ticks cleanly
+        manual = {
+            "deletion_candidates_vi": 10,
+            "deletion_candidates_en": 10,
+            "single_source_extended_vi": 5,
+            "single_source_extended_en": 5,
+        }
+        for h in range(3):
+            res = await run_shadow_observation_tick(
+                sf,
+                cfg,
+                qdrant_client=qdrant,
+                now_utc=now + timedelta(hours=h),
+                git_sha="sha_db",
+                read_only=False,
+                manual_review_counts=manual,
+                persist_to_db=True,
+            )
+            assert res["healthy"] is True
+
+        ver_2h = await verify_shadow_window_from_db(
+            sf,
+            policy_version=V2_DEFAULT_POLICY_VERSION,
+            min_hours=2,
+        )
+        assert ver_2h["status"] == "READY_FOR_REVIEW"
+        assert ver_2h["unique_hourly_slots"] == 3
+        assert ver_2h["gaps"] == 0
+
+        ver_72h = await verify_shadow_window_from_db(
+            sf,
+            policy_version=V2_DEFAULT_POLICY_VERSION,
+            min_hours=72,
+        )
+        assert ver_72h["status"] == "BLOCKED"
+    finally:
+        await qdrant.close()
+        await engine.dispose()

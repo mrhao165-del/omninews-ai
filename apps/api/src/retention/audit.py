@@ -238,12 +238,19 @@ async def mark_backfill_ready(factory: Factory, cfg: Settings) -> bool:
     return True
 
 
-async def run_scoring(factory: Factory, cfg: Settings, *, backfill: bool = False) -> dict[str, Any]:
+async def run_scoring(
+    factory: Factory,
+    cfg: Settings,
+    *,
+    backfill: bool = False,
+    qdrant_client: AsyncQdrantClient | None = None,
+    now: datetime | None = None,
+) -> dict[str, Any]:
     from src.retention.archive import score_articles
     from src.retention.service import NewsRetentionService
     from src.vector.qdrant_setup import inspect_qdrant_collection
 
-    client, owned = NewsRetentionService(cfg)._open_qdrant()
+    client, owned = NewsRetentionService(cfg, qdrant_client=qdrant_client)._open_qdrant()
     if not client:
         raise RuntimeError("Qdrant required for metadata sync")
     try:
@@ -252,7 +259,7 @@ async def run_scoring(factory: Factory, cfg: Settings, *, backfill: bool = False
             info["payload_indexes"]
         ):
             raise RuntimeError("Archive payload indexes missing")
-        result = await score_articles(factory, cfg, backfill=backfill)
+        result = await score_articles(factory, cfg, backfill=backfill, now=now)
         result.update(await sync_decisions(factory, cfg, client, limit=None if backfill else 500))
         async with factory.begin() as session:
             session.add(

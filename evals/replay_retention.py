@@ -143,13 +143,16 @@ def replay_snapshot(
         decision_t = target_pub + timedelta(days=7)
         window_start = decision_t - timedelta(days=7)
 
-        # Strict temporal causality: include ONLY cluster members that existed at <= T!
+        # Strict temporal causality: include target itself + peers that existed at <= T!
         group_members = by_cluster[target.cluster_id or target.article_id]
         causal_members = [
             m
             for m in group_members
-            if ensure_utc(m.published_at) <= decision_t
-            and (m.ingested_at is None or ensure_utc(m.ingested_at) <= decision_t)
+            if m.article_id == target.article_id
+            or (
+                ensure_utc(m.published_at) <= decision_t
+                and (m.ingested_at is None or ensure_utc(m.ingested_at) <= decision_t)
+            )
         ]
 
         candidates: list[Candidate] = []

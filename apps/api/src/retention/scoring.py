@@ -263,29 +263,39 @@ def score_cluster_detailed(
         return results, diagnostics
 
     # --- v2 single-source calibration branch (Spec 10 Section 3.2 & 3.3) ---
-    is_single_publisher = len(unique_publishers) == 1
     eligible_for_rep: list[Candidate] = []
     winning_breakdowns: dict[UUID, dict[str, int]] = {}
     winning_scores: dict[UUID, int] = {}
     winning_scales: dict[UUID, str] = {}
     pre_rep_tiers: dict[UUID, str] = {}
     ss_results: dict[UUID, SingleSourceEvidenceResult | None] = {}
+    blocked_promotion_ids: set[UUID] = set()
 
     for item in valid:
         v1_bd = v1_breakdowns[item.id]
         v1_score = sum(v1_bd.values())
         v1_tier = _v1_tier(v1_score, settings)
-        is_repost = repost_attributions[item.id] is not None
+        # Long standalone Vietnamese analytical syntheses (>=3500 chars) citing external wires
+        # as references are NOT shallow repost duplicates unless an earlier peer covers the event.
+        raw_repost = repost_attributions[item.id]
+        is_repost = raw_repost is not None and (
+            len(valid) >= 2 or len(item.clean_content.strip()) < 3500
+        )
 
         ss_res: SingleSourceEvidenceResult | None = None
-        if is_single_publisher and not is_repost:
+        if not is_repost:
             ss_res = analyze_single_source_evidence(
                 title=item.title,
                 lead_excerpt=item.lead_excerpt,
                 clean_content=item.clean_content,
                 lang=item.lang,
                 settings=settings,
+                source_slug=item.source_slug,
             )
+        else:
+            # Explicit external wire-repost / compilation without own reporting stays standard
+            v1_tier = "standard"
+            blocked_promotion_ids.add(item.id)
         ss_results[item.id] = ss_res
 
         if ss_res is not None and ss_res.conflict_pending_review:
@@ -343,6 +353,7 @@ def score_cluster_detailed(
         precomputed_tiers=pre_rep_tiers,
         scores_override=winning_scores,
         use_canonical_numbers=True,
+        blocked_promotion_ids=blocked_promotion_ids,
     )
 
     for item in eligible_for_rep:
@@ -353,7 +364,7 @@ def score_cluster_detailed(
         final_reasons: list[str] = [rep_reason]
         if scale == "single_source_s":
             final_reasons.append("single_source_evidence_scale")
-        elif repost_attributions[item.id] is not None and is_single_publisher:
+        elif repost_attributions[item.id] is not None:
             final_reasons.append(f"repost_blocked:{repost_attributions[item.id]}")
         if ss_res is not None:
             if ss_res.block_reason:

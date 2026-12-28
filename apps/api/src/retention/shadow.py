@@ -28,7 +28,7 @@ from sqlalchemy import func, select
 
 from src.core.config import Settings
 from src.core.retention import ensure_utc, get_utc_now
-from src.db.models import Article, RetentionOutbox
+from src.db.models import Article, RetentionLog, RetentionOutbox
 from src.db.models import ArticleRetentionDecision as Row
 from src.retention.archive import Factory
 from src.retention.audit import archive_report, run_scoring
@@ -190,6 +190,7 @@ async def run_shadow_observation_tick(
     baseline_in_path: Path | None = None,
     baseline_out_path: Path | None = None,
     manual_review_counts: dict[str, int] | None = None,
+    persist_to_db: bool = False,
 ) -> dict[str, Any]:
     """Execute one hourly shadow observation or read-only preview tick (zero-delete)."""
     t_total = time.monotonic()
@@ -231,7 +232,9 @@ async def run_shadow_observation_tick(
         t_score = time.monotonic()
         try:
             scoring_telemetry = await asyncio.wait_for(
-                run_scoring(factory, settings, backfill=False),
+                run_scoring(
+                    factory, settings, backfill=False, qdrant_client=qdrant_client, now=now
+                ),
                 timeout=MODAL_SCORING_BUDGET_SEC,
             )
         except Exception as exc:
@@ -426,6 +429,17 @@ async def run_shadow_observation_tick(
         "healthy": not stop_reasons and not errors,
     }
 
+    if persist_to_db and not read_only:
+        async with factory.begin() as session:
+            session.add(
+                RetentionLog(
+                    created_at=now,
+                    policy_version=settings.news_retention_policy_version,
+                    kind="shadow_tick",
+                    checkpoint=None,
+                    totals=entry,
+                )
+            )
     if log_path is not None:
         await asyncio.to_thread(_append_jsonl, log_path, entry)
     if manifest_dir is not None:
@@ -446,22 +460,14 @@ async def run_shadow_observation_tick(
     return entry
 
 
-def verify_shadow_window(
-    log_path: Path,
+def verify_shadow_records(
+    raw_records: list[dict[str, Any]],
     *,
     min_hours: int = 72,
     min_manual_deletion_samples: int = 20,
     min_manual_single_source_samples: int = 10,
 ) -> dict[str, Any]:
-    """Verify a continuous >=72h Shadow Mode JSONL journal (Spec 10 Section 6.2 & 6.3)."""
-    if not log_path.is_file():
-        return {"status": "BLOCKED", "reasons": [f"Shadow journal not found: {log_path}"]}
-
-    raw_records = [
-        json.loads(line)
-        for line in log_path.read_text(encoding="utf-8").splitlines()
-        if line.strip()
-    ]
+    """Verify a continuous >=72h sequence of Shadow Mode records (Spec 10 Section 6.2 & 6.3)."""
     if not raw_records:
         return {"status": "BLOCKED", "reasons": ["Shadow journal is empty"]}
 
@@ -576,3 +582,53 @@ def verify_shadow_window(
         "blocked_reasons": blocked_reasons,
         "final_projection": final_rec.get("day30_projection", {}),
     }
+
+
+def verify_shadow_window(
+    log_path: Path,
+    *,
+    min_hours: int = 72,
+    min_manual_deletion_samples: int = 20,
+    min_manual_single_source_samples: int = 10,
+) -> dict[str, Any]:
+    """Verify a continuous >=72h Shadow Mode JSONL journal (Spec 10 Section 6.2 & 6.3)."""
+    if not log_path.is_file():
+        return {"status": "BLOCKED", "reasons": [f"Shadow journal not found: {log_path}"]}
+    raw_records = [
+        json.loads(line)
+        for line in log_path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
+    return verify_shadow_records(
+        raw_records,
+        min_hours=min_hours,
+        min_manual_deletion_samples=min_manual_deletion_samples,
+        min_manual_single_source_samples=min_manual_single_source_samples,
+    )
+
+
+async def verify_shadow_window_from_db(
+    factory: Factory,
+    *,
+    policy_version: str | None = None,
+    min_hours: int = 72,
+    min_manual_deletion_samples: int = 20,
+    min_manual_single_source_samples: int = 10,
+) -> dict[str, Any]:
+    """Verify >=72h continuous Shadow Mode ticks persisted durably in retention_logs."""
+    stmt = (
+        select(RetentionLog)
+        .where(RetentionLog.kind == "shadow_tick")
+        .order_by(RetentionLog.created_at.asc(), RetentionLog.id.asc())
+    )
+    if policy_version:
+        stmt = stmt.where(RetentionLog.policy_version == policy_version)
+    async with factory() as session:
+        rows = list((await session.scalars(stmt)).all())
+    records = [dict(row.totals) for row in rows if isinstance(row.totals, dict)]
+    return verify_shadow_records(
+        records,
+        min_hours=min_hours,
+        min_manual_deletion_samples=min_manual_deletion_samples,
+        min_manual_single_source_samples=min_manual_single_source_samples,
+    )

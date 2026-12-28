@@ -309,6 +309,6 @@ class RetentionLog(Base):
     policy_version: Mapped[str] = mapped_column(String(40))
     kind: Mapped[str] = mapped_column(String(24))
     checkpoint: Mapped[str | None] = mapped_column(String(64), unique=True)
-    totals: Mapped[dict[str, int]] = mapped_column(
+    totals: Mapped[dict[str, Any]] = mapped_column(
         JSON().with_variant(JSONB, "postgresql"), default=dict
     )

@@ -139,6 +139,7 @@ async def run_hourly_news_retention() -> dict[str, object]:
             settings,
             read_only=False,
             log_path=shadow_log,
+            persist_to_db=True,
         )
 
     scoring = {}
