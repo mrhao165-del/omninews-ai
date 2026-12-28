@@ -1,9 +1,9 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("7-Day News Feed, View Switcher & Event Detail E2E (A-T16..A-T20)", () => {
+test.describe("7-Day News Feed, View Switcher & Event Detail E2E (A-T01, A-T02, A-T03, A-T10, A-T18)", () => {
   test.describe.configure({ mode: "serial" });
 
-  test("A-T16/A-T17/A-T18: defaults to 7d all-articles feed, filters cleanly, and switches to events view", async ({
+  test("A-T01/A-T02/A-T03/A-T10: shows 10 clustered + 1 unclustered articles, filters cleanly, and switches to 1 event", async ({
     page,
   }) => {
     await page.request.post("http://127.0.0.1:8000/api/v1/admin/reset-mock");
@@ -13,7 +13,7 @@ test.describe("7-Day News Feed, View Switcher & Event Detail E2E (A-T16..A-T20)"
     });
     page.on("pageerror", (err) => consoleErrors.push(err.message));
 
-    // A-T16: Default "/" opens 7-day all-articles feed (including unclustered articles)
+    // A-T01: Default "/" opens 7-day all-articles feed
     await page.goto("/", { waitUntil: "networkidle" });
     await expect(
       page.getByRole("heading", { name: "Tin tức Việt Nam & Quốc tế" })
@@ -24,8 +24,8 @@ test.describe("7-Day News Feed, View Switcher & Event Detail E2E (A-T16..A-T20)"
     await expect(articlesTab).toHaveAttribute("aria-pressed", "true");
     await expect(eventsTab).toHaveAttribute("aria-pressed", "false");
 
-    // Shows all 3 mocked articles including unclustered Finance article
-    await expect(page.getByTestId("article-card")).toHaveCount(3);
+    // A-T02 & A-T03: Shows all 11 articles (10 sharing 1 cluster + 1 unclustered Finance article)
+    await expect(page.getByTestId("article-card")).toHaveCount(11);
     await expect(
       page.getByText("Thị trường trái phiếu châu Á ổn định sau cuộc họp chính sách tiền tệ")
     ).toBeVisible();
@@ -59,24 +59,25 @@ test.describe("7-Day News Feed, View Switcher & Event Detail E2E (A-T16..A-T20)"
       Math.abs((alignment.h1Left ?? 0) - (alignment.allTabLeft ?? 0))
     ).toBeLessThanOrEqual(1.5);
 
-    // A-T18: Topic tabs and language filter in article view update URL & reset page=1
+    // A-T10: Topic tabs and language filter in article view update URL & reset page=1
     await page.getByRole("button", { name: "Công nghệ & AI", exact: true }).click();
     await expect(page).toHaveURL(/topic=tech_ai/, { timeout: 4_000 });
     await expect(page).toHaveURL(/page=1/, { timeout: 4_000 });
-    await expect(page.getByTestId("article-card")).toHaveCount(2);
+    await expect(page.getByTestId("article-card")).toHaveCount(10);
 
     await page.getByRole("button", { name: "Mở bộ lọc nâng cao" }).click();
     await page.getByRole("button", { name: "Tiếng Việt (VI)" }).click();
     await expect(page).toHaveURL(/lang=vi/, { timeout: 4_000 });
-    await expect(page.getByTestId("article-card")).toHaveCount(1);
+    await expect(page.getByTestId("article-card")).toHaveCount(5);
     await page.keyboard.press("Escape");
 
-    // A-T17: Switch to "Theo sự kiện" preserving shared topic=tech_ai and clearing article-only lang
+    // A-T02: Switch to "Theo sự kiện" -> collapses 10 articles in same cluster into 1 event card
     await eventsTab.click();
     await expect(page).toHaveURL(/view=events/, { timeout: 4_000 });
     await expect(page).toHaveURL(/topic=tech_ai/, { timeout: 4_000 });
     await expect(page).not.toHaveURL(/[?&]lang=/, { timeout: 4_000 });
     await expect(eventsTab).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("article")).toHaveCount(1);
 
     // Open Popover advanced filter in events view and select bilingual coverage
     await page.getByRole("button", { name: "Mở bộ lọc nâng cao" }).click();
@@ -103,7 +104,7 @@ test.describe("7-Day News Feed, View Switcher & Event Detail E2E (A-T16..A-T20)"
     expect(consoleErrors).toEqual([]);
   });
 
-  test("A-T19 & A-T20: manual ingest refreshes article feed and deleted cluster shows friendly 7d notice", async ({
+  test("A-T18 & NEWS-02: deleted cluster shows friendly 7d notice and manual ingest refreshes article feed", async ({
     page,
   }) => {
     const consoleErrors: string[] = [];
@@ -114,7 +115,7 @@ test.describe("7-Day News Feed, View Switcher & Event Detail E2E (A-T16..A-T20)"
     });
     page.on("pageerror", (err) => consoleErrors.push(err.message));
 
-    // A-T20: Opening a deleted/expired cluster shows friendly message + link back to feed
+    // A-T18: Opening a deleted/expired cluster shows friendly message + link back to feed
     // (Next.js App Router streams 200 when a segment has loading.tsx, then renders not-found.tsx)
     const expiredResp = await page.goto(
       "/events/99999999-9999-4999-8999-999999999999",
@@ -127,7 +128,7 @@ test.describe("7-Day News Feed, View Switcher & Event Detail E2E (A-T16..A-T20)"
     await page.getByRole("link", { name: /Quay lại Bảng tin 7 ngày/i }).click();
     await expect(page).toHaveURL(/\/$/, { timeout: 5_000 });
 
-    // A-T19: Manual ingest via real Next.js /api/ingest/trigger -> revalidateTag -> router.refresh
+    // NEWS-02: Manual ingest via real Next.js /api/ingest/trigger -> revalidateTag -> router.refresh
     await page
       .getByRole("button", { name: "Trạng thái tự động cập nhật tin tức" })
       .click();

@@ -11,7 +11,7 @@ from uuid import UUID
 import numpy as np
 import structlog
 from qdrant_client import AsyncQdrantClient
-from qdrant_client.models import FieldCondition, Filter, MatchAny, Range
+from qdrant_client.models import FieldCondition, Filter, MatchAny, Range, UpdateStatus
 from sqlalchemy import delete, exists, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -106,12 +106,12 @@ class NewsRetentionService:
         self,
         qdrant: AsyncQdrantClient | None,
         cutoff_ts: int,
-    ) -> int:
+    ) -> tuple[int, str | None]:
         if qdrant is None:
-            return 0
+            return 0, "Qdrant client unavailable (QDRANT_URL is not configured)"
         try:
             if not await qdrant.collection_exists(collection_name=self.settings.qdrant_collection):
-                return 0
+                return 0, f"Qdrant collection '{self.settings.qdrant_collection}' does not exist"
             res = await qdrant.count(
                 collection_name=self.settings.qdrant_collection,
                 count_filter=Filter(
@@ -124,10 +124,11 @@ class NewsRetentionService:
                 ),
                 exact=True,
             )
-            return int(getattr(res, "count", 0) or 0)
+            return int(getattr(res, "count", 0) or 0), None
         except Exception as exc:
-            logger.warning("retention_qdrant_count_failed", error=str(exc))
-            return 0
+            err_msg = f"{type(exc).__name__}: {exc}"[:_MAX_ERROR_CHARS]
+            logger.warning("retention_qdrant_count_failed", error=err_msg)
+            return 0, f"Qdrant count failed: {err_msg}"
 
     async def dry_run(
         self,
@@ -207,7 +208,7 @@ class NewsRetentionService:
 
         qdrant, own_qdrant = self._open_qdrant()
         try:
-            expired_qdrant = await self._count_expired_qdrant_points(qdrant, cutoff_ts)
+            expired_qdrant, _ = await self._count_expired_qdrant_points(qdrant, cutoff_ts)
         finally:
             if own_qdrant and qdrant is not None:
                 await qdrant.close()
@@ -233,7 +234,7 @@ class NewsRetentionService:
         max_runtime_sec: float = 240.0,
     ) -> RetentionRunReport:
         """Delete expired articles in safe transactional batches and sync Qdrant via outbox."""
-        t0 = time.perf_counter()
+        t0 = time.monotonic()
         now = ensure_utc(now_utc) if now_utc is not None else get_utc_now()
         days = self.settings.news_retention_days
         cutoff = compute_retention_cutoff(now, retention_days=days)
@@ -247,13 +248,31 @@ class NewsRetentionService:
             delete_enabled=bool(self.settings.news_retention_delete_enabled),
         )
 
-        # Hard safety latch (A-T12): zero DB/outbox/Qdrant mutations when flag is off!
+        # Hard safety latch (A-T19): zero DB/outbox/Qdrant mutations when flag is off!
         if not self.settings.news_retention_delete_enabled:
             report.noop_reason = "NEWS_RETENTION_DELETE_ENABLED is false"
-            report.duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+            report.duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
             return report
 
         qdrant, own_qdrant = self._open_qdrant()
+        if qdrant is None:
+            err_msg = "Qdrant client unavailable (QDRANT_URL is not configured)"
+            report.errors.append(err_msg)
+            async with session_factory() as session:
+                report.outbox_remaining_pending = int(
+                    (
+                        await session.scalar(
+                            select(func.count(RetentionOutbox.id)).where(
+                                RetentionOutbox.status == "pending"
+                            )
+                        )
+                    )
+                    or 0
+                )
+            report.duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
+            logger.error("news_retention_qdrant_unavailable", error=err_msg)
+            return report
+
         try:
             # 1. Drain any previously pending outbox items first (idempotent retry)
             retried_ok, retry_errors = await self._drain_pending_outbox(
@@ -308,17 +327,18 @@ class NewsRetentionService:
                     report.errors.append(err)
 
             # 3. Periodic Qdrant reconciliation for any orphaned chunks older than cutoff
-            if (
-                qdrant is not None
-                and not report.budget_exhausted
-                and not report.skipped_lock_busy
-                and not report.errors
-            ):
+            if not report.budget_exhausted and not report.skipped_lock_busy and not report.errors:
                 try:
-                    if await qdrant.collection_exists(
+                    exists_flag = await qdrant.collection_exists(
                         collection_name=self.settings.qdrant_collection
-                    ):
-                        await qdrant.delete(
+                    )
+                    if not exists_flag:
+                        report.errors.append(
+                            f"qdrant_reconcile: collection '{self.settings.qdrant_collection}' "
+                            "does not exist"
+                        )
+                    else:
+                        reconcile_res = await qdrant.delete(
                             collection_name=self.settings.qdrant_collection,
                             points_selector=Filter(
                                 must=[
@@ -330,7 +350,14 @@ class NewsRetentionService:
                             ),
                             wait=True,
                         )
-                        report.qdrant_reconciled = True
+                        reconcile_status = getattr(reconcile_res, "status", None)
+                        if reconcile_status == UpdateStatus.COMPLETED:
+                            report.qdrant_reconciled = True
+                        else:
+                            report.errors.append(
+                                "qdrant_reconcile: delete not confirmed "
+                                f"(status={reconcile_status})"
+                            )
                 except Exception as exc:
                     report.errors.append(f"qdrant_reconcile: {type(exc).__name__}: {exc}"[:280])
 
@@ -364,7 +391,7 @@ class NewsRetentionService:
         if report.articles_deleted > 0 or report.clusters_deleted > 0:
             invalidate_read_caches()
 
-        report.duration_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+        report.duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
         logger.info(
             "news_retention_apply_finished",
             articles_deleted=report.articles_deleted,
@@ -620,15 +647,30 @@ class NewsRetentionService:
         article_ids: list[UUID],
         now: datetime,
     ) -> tuple[bool, str | None]:
-        """Delete Qdrant points for committed PG article_ids and update outbox status."""
+        """Delete Qdrant points for committed PG article_ids and update outbox status.
+
+        Fail-closed guarantee: outbox rows are marked ``completed`` ONLY when Qdrant client is
+        available, the target collection exists, and ``qdrant.delete(..., wait=True)`` confirms
+        ``UpdateStatus.COMPLETED``. Otherwise rows remain ``pending`` for idempotent retry.
+        """
         if not article_ids:
             return True, None
 
+        confirmed = False
         err_msg: str | None = None
-        if qdrant is not None:
+        if qdrant is None:
+            err_msg = "Qdrant client unavailable (QDRANT_URL is not configured)"
+        else:
             try:
-                if await qdrant.collection_exists(collection_name=self.settings.qdrant_collection):
-                    await qdrant.delete(
+                exists_flag = await qdrant.collection_exists(
+                    collection_name=self.settings.qdrant_collection
+                )
+                if not exists_flag:
+                    err_msg = (
+                        f"Qdrant collection '{self.settings.qdrant_collection}' does not exist"
+                    )
+                else:
+                    res = await qdrant.delete(
                         collection_name=self.settings.qdrant_collection,
                         points_selector=Filter(
                             must=[
@@ -640,29 +682,40 @@ class NewsRetentionService:
                         ),
                         wait=True,
                     )
+                    status_val = getattr(res, "status", None)
+                    if status_val == UpdateStatus.COMPLETED:
+                        confirmed = True
+                    else:
+                        err_msg = f"Qdrant delete did not confirm completion (status={status_val})"
             except Exception as exc:
                 err_msg = f"{type(exc).__name__}: {exc}"[:_MAX_ERROR_CHARS]
-                logger.warning(
-                    "retention_qdrant_delete_failed",
-                    count=len(article_ids),
-                    error=err_msg,
-                )
+
+        if not confirmed:
+            logger.warning(
+                "retention_qdrant_delete_failed",
+                count=len(article_ids),
+                error=err_msg,
+            )
 
         async with session_factory() as session:
             async with session.begin():
-                rows = list(
-                    (
-                        await session.scalars(
-                            select(RetentionOutbox).where(
-                                RetentionOutbox.article_id.in_(article_ids)
-                            )
-                        )
-                    ).all()
+                dialect = session.bind.dialect.name if session.bind is not None else "postgresql"
+                outbox_stmt = (
+                    select(RetentionOutbox)
+                    .where(
+                        RetentionOutbox.article_id.in_(article_ids),
+                        RetentionOutbox.status != "completed",
+                    )
+                    .order_by(RetentionOutbox.id.asc())
                 )
+                if dialect == "postgresql":
+                    outbox_stmt = outbox_stmt.with_for_update()
+
+                rows = list((await session.scalars(outbox_stmt)).all())
                 for row in rows:
                     row.attempt_count += 1
                     row.updated_at = now
-                    if err_msg is None:
+                    if confirmed:
                         row.status = "completed"
                         row.completed_at = now
                         row.last_error = None
@@ -670,7 +723,7 @@ class NewsRetentionService:
                         row.status = "pending"
                         row.last_error = err_msg
 
-        return (err_msg is None), err_msg
+        return confirmed, err_msg
 
     async def _drain_pending_outbox(
         self,
@@ -796,7 +849,7 @@ class NewsRetentionService:
 
         qdrant, own_qdrant = self._open_qdrant()
         try:
-            expired_qdrant = await self._count_expired_qdrant_points(qdrant, cutoff_ts)
+            expired_qdrant, qdrant_err = await self._count_expired_qdrant_points(qdrant, cutoff_ts)
         finally:
             if own_qdrant and qdrant is not None:
                 await qdrant.close()
@@ -812,6 +865,8 @@ class NewsRetentionService:
             issues.append(f"{orphan_entities} orphaned entity row(s) in PostgreSQL")
         if pending_outbox > 0:
             issues.append(f"{pending_outbox} pending retention_outbox row(s)")
+        if qdrant_err is not None:
+            issues.append(qdrant_err)
         if expired_qdrant > 0:
             issues.append(f"{expired_qdrant} expired point(s) in Qdrant")
 
