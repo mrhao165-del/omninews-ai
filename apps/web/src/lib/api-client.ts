@@ -1,5 +1,6 @@
 import type { z } from "zod";
 import {
+  ArticleListResponseSchema,
   EvalBenchmarkResponseSchema,
   EventClusterDetailResponseSchema,
   EventListResponseSchema,
@@ -7,12 +8,14 @@ import {
   PulseAnalyticsResponseSchema,
   SystemHealthResponseSchema,
   ThreadHistoryResponseSchema,
+  type ArticleListResponse,
   type ChatStreamRequestPayload,
   type EvalBenchmarkResponse,
   type EvalCompareRequestPayload,
   type EvalCompareResponse,
   type EventClusterDetailResponse,
   type EventListResponse,
+  type LangCode,
   type LangCoverage,
   type PulseAnalyticsResponse,
   type SentimentLabel,
@@ -123,10 +126,10 @@ interface FetchJsonOptions extends RequestInit {
 
 function readCacheOptions(revalidateSec: number): {
   cache?: RequestCache;
-  next?: { revalidate: number };
+  next?: { revalidate: number; tags: string[] };
 } {
   if (typeof window === "undefined") {
-    return { next: { revalidate: revalidateSec } };
+    return { next: { revalidate: revalidateSec, tags: ["news-feed"] } };
   }
   return { cache: "no-store" };
 }
@@ -253,8 +256,46 @@ export async function getPulseAnalytics(
     `/api/v1/analytics/pulse${suffix}`,
     PulseAnalyticsResponseSchema,
     {
-      ...readCacheOptions(30),
-      timeoutMs: 12_000,
+      ...readCacheOptions(15),
+      timeoutMs: 20_000,
+      signal,
+    }
+  );
+}
+
+export interface ArticlesQueryParams {
+  page?: number;
+  page_size?: number;
+  hours?: number;
+  lang?: LangCode;
+  topic?: TopicSlug;
+  sentiment?: SentimentLabel;
+  entity?: string;
+  q?: string;
+}
+
+export async function getArticlesList(
+  params: ArticlesQueryParams = {},
+  signal?: AbortSignal
+): Promise<ArticleListResponse> {
+  const qs = new URLSearchParams();
+  if (params.page !== undefined) qs.set("page", String(params.page));
+  if (params.page_size !== undefined)
+    qs.set("page_size", String(params.page_size));
+  if (params.hours !== undefined) qs.set("hours", String(params.hours));
+  if (params.lang) qs.set("lang", params.lang);
+  if (params.topic) qs.set("topic", params.topic);
+  if (params.sentiment) qs.set("sentiment", params.sentiment);
+  if (params.entity) qs.set("entity", params.entity);
+  if (params.q) qs.set("q", params.q);
+
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  return fetchJsonWithSchema(
+    `/api/v1/articles${suffix}`,
+    ArticleListResponseSchema,
+    {
+      ...readCacheOptions(15),
+      timeoutMs: 20_000,
       signal,
     }
   );
@@ -291,8 +332,8 @@ export async function getEventsList(
     `/api/v1/events${suffix}`,
     EventListResponseSchema,
     {
-      ...readCacheOptions(30),
-      timeoutMs: 12_000,
+      ...readCacheOptions(15),
+      timeoutMs: 20_000,
       signal,
     }
   );
@@ -306,8 +347,8 @@ export async function getEventClusterDetail(
     `/api/v1/events/${encodeURIComponent(clusterId)}`,
     EventClusterDetailResponseSchema,
     {
-      ...readCacheOptions(30),
-      timeoutMs: 12_000,
+      ...readCacheOptions(15),
+      timeoutMs: 20_000,
       signal,
     }
   );

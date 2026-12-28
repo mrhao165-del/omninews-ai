@@ -59,3 +59,40 @@ def fastapi_app():  # type: ignore[no-untyped-def]
     from src.main import app as omninews_fastapi_app
 
     return omninews_fastapi_app
+
+
+@app.function(
+    image=image,
+    secrets=[modal.Secret.from_name("omninews-secrets")],
+    schedule=modal.Cron("15 * * * *"),
+    memory=1024,
+    cpu=1.0,
+    timeout=300,
+)
+async def run_hourly_news_retention() -> dict[str, object]:
+    """Hourly 7-day rolling retention worker (scale-to-zero, zero ONNX loaded, 240s budget)."""
+    os.chdir("/app")
+    if "/app" not in sys.path:
+        sys.path.insert(0, "/app")
+    from src.core.config import get_settings
+    from src.db.session import get_session_factory
+    from src.retention.service import NewsRetentionService
+
+    settings = get_settings()
+    service = NewsRetentionService(settings=settings)
+    factory = get_session_factory()
+    if not settings.news_retention_delete_enabled:
+        async with factory() as session:
+            dry = await service.dry_run(session)
+        return {
+            "mode": "dry_run_guard",
+            "delete_enabled": False,
+            "expired_articles": dry.expired_articles,
+            "clusters_to_delete": dry.clusters_to_delete,
+            "clusters_to_update": dry.clusters_to_update,
+            "pending_outbox_rows": dry.pending_outbox_rows,
+            "expired_qdrant_points": dry.expired_qdrant_points,
+        }
+
+    report = await service.apply(factory, max_runtime_sec=240.0)
+    return report.model_dump()

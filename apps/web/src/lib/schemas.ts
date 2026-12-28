@@ -216,6 +216,32 @@ export const EventClusterSummarySchema = z.object({
 });
 export type EventClusterSummary = z.infer<typeof EventClusterSummarySchema>;
 
+export const FeedViewModeSchema = z.enum(["articles", "events"]);
+export type FeedViewMode = z.infer<typeof FeedViewModeSchema>;
+
+export const ArticleFeedItemSchema = z.object({
+  id: z.string(),
+  title: z.string(),
+  lead_excerpt: z.string().nullable().default(null),
+  canonical_url: z.string(),
+  source_name: z.string(),
+  lang: LangCodeSchema,
+  published_at: z.string(),
+  topic: z.string(),
+  sentiment_label: SentimentLabelSchema,
+  cluster_id: z.string().nullable().default(null),
+});
+export type ArticleFeedItem = z.infer<typeof ArticleFeedItemSchema>;
+
+export const ArticleListResponseSchema = z.object({
+  items: z.array(ArticleFeedItemSchema).default([]),
+  total: z.number().int(),
+  page: z.number().int(),
+  page_size: z.number().int(),
+  has_next: z.boolean(),
+});
+export type ArticleListResponse = z.infer<typeof ArticleListResponseSchema>;
+
 export const EventListResponseSchema = z.object({
   items: z.array(EventClusterSummarySchema).default([]),
   total: z.number().int(),

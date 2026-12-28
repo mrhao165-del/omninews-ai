@@ -9,6 +9,7 @@ from sqlalchemy import ColumnElement, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import Settings, get_settings
+from src.core.retention import compute_retention_cutoff, ensure_utc, get_utc_now
 from src.db.models import Article, ArticleEntity, Entity, EventCluster
 from src.nlp.canonicalizer import EntityCanonicalizer
 from src.nlp.schemas import SentimentLabel
@@ -64,18 +65,20 @@ class TrendAnalyticsService:
         """Execute parameterized PostgreSQL/SQLite aggregations and build a Vietnamese summary."""
         t_start = time.perf_counter()
         q = query or TrendQueryInput()
-        max_days = self.settings.analytics_max_days_back
-        now_utc = (
-            reference_time.astimezone(UTC) if reference_time is not None else datetime.now(UTC)
+        max_days = min(
+            self.settings.analytics_max_days_back,
+            self.settings.news_retention_days,
         )
+        now_utc = ensure_utc(reference_time) if reference_time is not None else get_utc_now()
+        retention_cutoff = compute_retention_cutoff(now_utc, settings=self.settings)
         eff_hours: int | None = None
         if q.hours_back is not None:
             eff_hours = max(1, min(q.hours_back, max_days * 24))
             window_days = max(1, math.ceil(eff_hours / 24.0))
-            cutoff_dt = now_utc - timedelta(hours=eff_hours)
+            cutoff_dt = max(retention_cutoff, now_utc - timedelta(hours=eff_hours))
         else:
             window_days = max(1, min(q.days_back, max_days))
-            cutoff_dt = now_utc - timedelta(days=window_days)
+            cutoff_dt = max(retention_cutoff, now_utc - timedelta(days=window_days))
 
         resolved_keys = self.canonicalizer.resolve_filter_keys(q.entity_names)
         raw_lower_names = [
@@ -240,33 +243,46 @@ class TrendAnalyticsService:
             for r in ent_rows
         ]
 
-        # 4. Top EventClusters matching the active filter set
-        matching_cluster_ids = (
-            select(Article.cluster_id)
+        # 4. Top EventClusters matching the active filter set (counts computed from valid rows)
+        cluster_agg_subq = (
+            select(
+                Article.cluster_id.label("cluster_id"),
+                func.coalesce(func.sum(vi_case), 0).label("vi_cnt"),
+                func.coalesce(func.sum(en_case), 0).label("en_cnt"),
+                func.max(Article.published_at).label("max_pub"),
+            )
             .where(*conditions, Article.cluster_id.is_not(None))
-            .distinct()
+            .group_by(Article.cluster_id)
+            .subquery()
         )
         cluster_stmt = (
-            select(EventCluster)
-            .where(EventCluster.id.in_(matching_cluster_ids))
+            select(
+                EventCluster,
+                cluster_agg_subq.c.vi_cnt,
+                cluster_agg_subq.c.en_cnt,
+                cluster_agg_subq.c.max_pub,
+            )
+            .join(cluster_agg_subq, cluster_agg_subq.c.cluster_id == EventCluster.id)
             .order_by(
-                (EventCluster.vi_article_count + EventCluster.en_article_count).desc(),
-                EventCluster.last_updated_at.desc(),
+                (cluster_agg_subq.c.vi_cnt + cluster_agg_subq.c.en_cnt).desc(),
+                cluster_agg_subq.c.max_pub.desc(),
             )
             .limit(q.top_clusters_limit)
         )
-        cluster_rows = list((await session.scalars(cluster_stmt)).all())
+        cluster_rows = (await session.execute(cluster_stmt)).all()
         top_clusters = [
             ClusterSpotlight(
-                cluster_id=str(c.id),
-                canonical_title_vi=c.canonical_title_vi,
-                primary_topic=c.primary_topic,
-                vi_article_count=c.vi_article_count,
-                en_article_count=c.en_article_count,
-                total_articles=c.vi_article_count + c.en_article_count,
-                last_updated_at=_format_utc_iso(c.last_updated_at),
+                cluster_id=str(r.EventCluster.id),
+                canonical_title_vi=r.EventCluster.canonical_title_vi,
+                primary_topic=r.EventCluster.primary_topic,
+                vi_article_count=int(r.vi_cnt or 0),
+                en_article_count=int(r.en_cnt or 0),
+                total_articles=int(r.vi_cnt or 0) + int(r.en_cnt or 0),
+                last_updated_at=_format_utc_iso(
+                    r.max_pub if isinstance(r.max_pub, datetime) else r.EventCluster.last_updated_at
+                ),
             )
-            for c in cluster_rows
+            for r in cluster_rows
         ]
 
         duration_ms = round((time.perf_counter() - t_start) * 1000.0, 2)

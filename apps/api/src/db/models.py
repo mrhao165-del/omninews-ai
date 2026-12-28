@@ -120,6 +120,7 @@ class Article(Base):
             name="ck_articles_sentiment_label",
         ),
         Index("idx_articles_published_at", text("published_at DESC")),
+        Index("idx_articles_published_id_desc", text("published_at DESC"), text("id DESC")),
         Index("idx_articles_lang_topic", "lang", "topic", text("published_at DESC")),
         Index("idx_articles_cluster_id", "cluster_id"),
     )
@@ -240,3 +241,37 @@ class IngestionRun(Base):
         nullable=False,
         default=dict,
     )
+
+
+class RetentionOutbox(Base):
+    """Transactional outbox tracking Qdrant vector deletion for expired articles.
+
+    Intentionally stores NO ForeignKey to ``articles`` (so deleting the article in the same
+    transaction preserves the outbox row) and stores NO article text or URLs.
+    """
+
+    __tablename__ = "retention_outbox"
+    __table_args__ = (
+        CheckConstraint(
+            "status IN ('pending', 'completed')",
+            name="ck_retention_outbox_status",
+        ),
+        Index("idx_retention_outbox_status_updated", "status", "updated_at"),
+    )
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    article_id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), unique=True, nullable=False)
+    status: Mapped[str] = mapped_column(
+        String(24), nullable=False, default="pending", server_default=text("'pending'")
+    )
+    attempt_count: Mapped[int] = mapped_column(
+        Integer, nullable=False, default=0, server_default=text("0")
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=utc_now, server_default=func.now()
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)

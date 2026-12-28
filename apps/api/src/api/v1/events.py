@@ -1,11 +1,11 @@
 import math
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta
 from typing import Annotated, Literal, cast
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
-from sqlalchemy import ColumnElement, func, or_, select
+from sqlalchemy import ColumnElement, case, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.agent.graph import OmniNewsAgentRuntime
@@ -21,6 +21,13 @@ from src.api.v1.schemas import (
 )
 from src.core.config import get_settings
 from src.core.read_cache import get_read_cache
+from src.core.retention import (
+    READ_CACHE_CONTROL_HEADER,
+    READ_CACHE_TTL_SEC,
+    compute_retention_cutoff,
+    ensure_utc,
+    get_utc_now,
+)
 from src.db.models import Article, ArticleEntity, Entity, EventCluster, Source
 from src.db.session import get_db_session
 from src.nlp.schemas import SentimentLabel
@@ -33,8 +40,7 @@ _VALID_SENTIMENTS: frozenset[str] = frozenset({"positive", "neutral", "negative"
 
 
 def _utc_iso(dt: datetime) -> str:
-    aware = dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
-    return aware.strftime("%Y-%m-%dT%H:%M:%SZ")
+    return ensure_utc(dt).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def _coverage_label(vi_cnt: int, en_cnt: int) -> Literal["bilingual", "vi_only", "en_only"]:
@@ -91,50 +97,80 @@ async def list_events(
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
     runtime: OmniNewsAgentRuntime = Depends(get_agent_runtime),  # noqa: B008
 ) -> EventListResponse:
-    """Return filtered, paginated cross-lingual event clusters without N+1 queries."""
-    use_cache = get_settings().app_env != "test"
+    """Return filtered, paginated cross-lingual event clusters bounded strictly to valid 7d news."""
+    settings = get_settings()
+    max_hours = settings.news_retention_days * 24
+    eff_hours = max(1, min(hours, max_hours))
+    use_cache = settings.app_env != "test"
     cache_key = (
-        f"events:v1:{page}:{page_size}:{topic or ''}:{lang_coverage}:"
-        f"{sentiment or ''}:{(entity or '').strip().lower()}:{hours}:{(q or '').strip().lower()}"
+        f"events:v2:{page}:{page_size}:{topic or ''}:{lang_coverage}:{sentiment or ''}:"
+        f"{(entity or '').strip().lower()}:{eff_hours}:{(q or '').strip().lower()}"
     )
+    response.headers["Cache-Control"] = READ_CACHE_CONTROL_HEADER
     if use_cache:
-        response.headers["Cache-Control"] = "public, max-age=15, stale-while-revalidate=30"
         cached = get_read_cache().get(cache_key)
         if isinstance(cached, EventListResponse):
             return cached
-    cutoff_dt = datetime.now(UTC) - timedelta(hours=hours)
-    conditions: list[ColumnElement[bool]] = [EventCluster.last_updated_at >= cutoff_dt]
+
+    now_utc = get_utc_now()
+    retention_cutoff = compute_retention_cutoff(now_utc, settings=settings)
+    cutoff_dt = max(retention_cutoff, now_utc - timedelta(hours=eff_hours))
+
+    # Aggregate strictly over non-expired articles so >7d articles never leak before deletion.
+    valid_art_subq = (
+        select(
+            Article.cluster_id.label("cluster_id"),
+            func.coalesce(func.sum(case((Article.lang == "vi", 1), else_=0)), 0).label("vi_cnt"),
+            func.coalesce(func.sum(case((Article.lang == "en", 1), else_=0)), 0).label("en_cnt"),
+            func.coalesce(
+                func.sum(case((Article.sentiment_label == "positive", 1), else_=0)), 0
+            ).label("pos_cnt"),
+            func.coalesce(
+                func.sum(case((Article.sentiment_label == "neutral", 1), else_=0)), 0
+            ).label("neu_cnt"),
+            func.coalesce(
+                func.sum(case((Article.sentiment_label == "negative", 1), else_=0)), 0
+            ).label("neg_cnt"),
+            func.min(Article.published_at).label("min_pub"),
+            func.max(Article.published_at).label("max_pub"),
+        )
+        .where(Article.cluster_id.is_not(None), Article.published_at >= cutoff_dt)
+        .group_by(Article.cluster_id)
+        .subquery()
+    )
+
+    conditions: list[ColumnElement[bool]] = []
 
     if topic is not None:
         conditions.append(EventCluster.primary_topic == topic)
 
     if lang_coverage == "bilingual":
-        conditions.append(EventCluster.vi_article_count > 0)
-        conditions.append(EventCluster.en_article_count > 0)
+        conditions.append(valid_art_subq.c.vi_cnt > 0)
+        conditions.append(valid_art_subq.c.en_cnt > 0)
     elif lang_coverage == "en_only":
-        conditions.append(EventCluster.en_article_count > 0)
-        conditions.append(EventCluster.vi_article_count == 0)
+        conditions.append(valid_art_subq.c.en_cnt > 0)
+        conditions.append(valid_art_subq.c.vi_cnt == 0)
     elif lang_coverage == "vi_only":
-        conditions.append(EventCluster.vi_article_count > 0)
-        conditions.append(EventCluster.en_article_count == 0)
+        conditions.append(valid_art_subq.c.vi_cnt > 0)
+        conditions.append(valid_art_subq.c.en_cnt == 0)
 
     if sentiment == "positive":
-        conditions.append(EventCluster.sentiment_pos_count > EventCluster.sentiment_neg_count)
-        conditions.append(EventCluster.sentiment_pos_count > EventCluster.sentiment_neu_count)
+        conditions.append(valid_art_subq.c.pos_cnt > valid_art_subq.c.neg_cnt)
+        conditions.append(valid_art_subq.c.pos_cnt > valid_art_subq.c.neu_cnt)
     elif sentiment == "negative":
-        conditions.append(EventCluster.sentiment_neg_count > EventCluster.sentiment_pos_count)
-        conditions.append(EventCluster.sentiment_neg_count > EventCluster.sentiment_neu_count)
+        conditions.append(valid_art_subq.c.neg_cnt > valid_art_subq.c.pos_cnt)
+        conditions.append(valid_art_subq.c.neg_cnt > valid_art_subq.c.neu_cnt)
     elif sentiment == "neutral":
         conditions.append(
             or_(
-                EventCluster.sentiment_pos_count <= EventCluster.sentiment_neg_count,
-                EventCluster.sentiment_pos_count <= EventCluster.sentiment_neu_count,
+                valid_art_subq.c.pos_cnt <= valid_art_subq.c.neg_cnt,
+                valid_art_subq.c.pos_cnt <= valid_art_subq.c.neu_cnt,
             )
         )
         conditions.append(
             or_(
-                EventCluster.sentiment_neg_count <= EventCluster.sentiment_pos_count,
-                EventCluster.sentiment_neg_count <= EventCluster.sentiment_neu_count,
+                valid_art_subq.c.neg_cnt <= valid_art_subq.c.pos_cnt,
+                valid_art_subq.c.neg_cnt <= valid_art_subq.c.neu_cnt,
             )
         )
 
@@ -150,7 +186,11 @@ async def list_events(
             select(Article.cluster_id)
             .join(ArticleEntity, ArticleEntity.article_id == Article.id)
             .join(Entity, Entity.id == ArticleEntity.entity_id)
-            .where(Article.cluster_id.is_not(None), or_(*ent_preds))
+            .where(
+                Article.cluster_id.is_not(None),
+                Article.published_at >= cutoff_dt,
+                or_(*ent_preds),
+            )
         )
         conditions.append(EventCluster.id.in_(matching_clusters))
 
@@ -158,6 +198,7 @@ async def list_events(
         pattern = f"%{_escape_like(q.strip())}%"
         matching_title_clusters = select(Article.cluster_id).where(
             Article.cluster_id.is_not(None),
+            Article.published_at >= cutoff_dt,
             Article.title.ilike(pattern, escape="\\"),
         )
         conditions.append(
@@ -168,17 +209,37 @@ async def list_events(
         )
 
     offset = (page - 1) * page_size
+    base_join = select(
+        EventCluster,
+        valid_art_subq.c.vi_cnt,
+        valid_art_subq.c.en_cnt,
+        valid_art_subq.c.pos_cnt,
+        valid_art_subq.c.neu_cnt,
+        valid_art_subq.c.neg_cnt,
+        valid_art_subq.c.min_pub,
+        valid_art_subq.c.max_pub,
+        func.count(EventCluster.id).over().label("_total_cnt"),
+    ).join(valid_art_subq, valid_art_subq.c.cluster_id == EventCluster.id)
+
     stmt = (
-        select(EventCluster, func.count(EventCluster.id).over().label("_total_cnt"))
-        .where(*conditions)
-        .order_by(EventCluster.last_updated_at.desc())
+        base_join.where(*conditions)
+        .order_by(valid_art_subq.c.max_pub.desc(), EventCluster.id.desc())
         .offset(offset)
         .limit(page_size)
     )
     page_rows = (await session.execute(stmt)).all()
     if not page_rows:
         total = (
-            int((await session.scalar(select(func.count(EventCluster.id)).where(*conditions))) or 0)
+            int(
+                (
+                    await session.scalar(
+                        select(func.count(EventCluster.id))
+                        .join(valid_art_subq, valid_art_subq.c.cluster_id == EventCluster.id)
+                        .where(*conditions)
+                    )
+                )
+                or 0
+            )
             if offset > 0
             else 0
         )
@@ -186,20 +247,18 @@ async def list_events(
             items=[], total=total, page=page, page_size=page_size, has_next=False
         )
         if use_cache:
-            get_read_cache().set(cache_key, empty_resp, ttl_sec=45.0)
+            get_read_cache().set(cache_key, empty_resp, ttl_sec=READ_CACHE_TTL_SEC)
         return empty_resp
 
-    total = int(page_rows[0][1] or 0)
-    clusters = [row[0] for row in page_rows]
+    total = int(page_rows[0]._total_cnt or 0)
+    cluster_ids = [row.EventCluster.id for row in page_rows]
 
-    cluster_ids = [c.id for c in clusters]
-
-    # Batch Query 1: distinct source outlets contributing to fetched clusters
+    # Batch Query 1: distinct source outlets contributing valid articles to fetched clusters
     src_rows = (
         await session.execute(
             select(Article.cluster_id, Source.name, Source.lang)
             .join(Source, Source.id == Article.source_id)
-            .where(Article.cluster_id.in_(cluster_ids))
+            .where(Article.cluster_id.in_(cluster_ids), Article.published_at >= cutoff_dt)
             .distinct()
         )
     ).all()
@@ -212,7 +271,7 @@ async def list_events(
             EventSourcePreview(source_name=str(row.name), lang=lang_code)
         )
 
-    # Batch Query 2: top canonical entities per cluster ranked by mention frequency
+    # Batch Query 2: top canonical entities per cluster from valid articles only
     ent_rows = (
         await session.execute(
             select(
@@ -224,7 +283,7 @@ async def list_events(
             )
             .join(ArticleEntity, ArticleEntity.article_id == Article.id)
             .join(Entity, Entity.id == ArticleEntity.entity_id)
-            .where(Article.cluster_id.in_(cluster_ids))
+            .where(Article.cluster_id.in_(cluster_ids), Article.published_at >= cutoff_dt)
             .group_by(
                 Article.cluster_id,
                 Entity.normalized_key,
@@ -250,7 +309,15 @@ async def list_events(
         )
 
     items: list[EventClusterSummary] = []
-    for cl in clusters:
+    for row in page_rows:
+        cl = row.EventCluster
+        vi_cnt = int(row.vi_cnt or 0)
+        en_cnt = int(row.en_cnt or 0)
+        pos_cnt = int(row.pos_cnt or 0)
+        neu_cnt = int(row.neu_cnt or 0)
+        neg_cnt = int(row.neg_cnt or 0)
+        first_seen = row.min_pub if isinstance(row.min_pub, datetime) else cl.first_seen_at
+        last_upd = row.max_pub if isinstance(row.max_pub, datetime) else cl.last_updated_at
         src_list = sorted(
             sources_by_cluster.get(cl.id, []),
             key=lambda s: (s.lang, s.source_name),
@@ -263,15 +330,15 @@ async def list_events(
                 primary_topic=cl.primary_topic
                 if cl.primary_topic in _VALID_TOPICS
                 else cl.primary_topic,
-                first_seen_at=_utc_iso(cl.first_seen_at),
-                last_updated_at=_utc_iso(cl.last_updated_at),
-                vi_article_count=cl.vi_article_count,
-                en_article_count=cl.en_article_count,
-                total_articles=cl.vi_article_count + cl.en_article_count,
-                lang_coverage=_coverage_label(cl.vi_article_count, cl.en_article_count),
-                sentiment_pos_count=cl.sentiment_pos_count,
-                sentiment_neu_count=cl.sentiment_neu_count,
-                sentiment_neg_count=cl.sentiment_neg_count,
+                first_seen_at=_utc_iso(first_seen),
+                last_updated_at=_utc_iso(last_upd),
+                vi_article_count=vi_cnt,
+                en_article_count=en_cnt,
+                total_articles=vi_cnt + en_cnt,
+                lang_coverage=_coverage_label(vi_cnt, en_cnt),
+                sentiment_pos_count=pos_cnt,
+                sentiment_neu_count=neu_cnt,
+                sentiment_neg_count=neg_cnt,
                 sources=src_list,
                 top_entities=entities_by_cluster.get(cl.id, []),
             )
@@ -285,7 +352,7 @@ async def list_events(
         has_next=(offset + len(items)) < total,
     )
     if use_cache:
-        get_read_cache().set(cache_key, result, ttl_sec=45.0)
+        get_read_cache().set(cache_key, result, ttl_sec=READ_CACHE_TTL_SEC)
     return result
 
 
@@ -300,10 +367,11 @@ async def get_event_detail(
     session: AsyncSession = Depends(get_db_session),  # noqa: B008
 ) -> EventClusterDetailResponse:
     """Return cluster timeline ordered chronologically plus domestic vs international analysis."""
-    use_cache = get_settings().app_env != "test"
-    detail_cache_key = f"event_detail:v1:{cluster_id}"
+    settings = get_settings()
+    use_cache = settings.app_env != "test"
+    detail_cache_key = f"event_detail:v2:{cluster_id}"
+    response.headers["Cache-Control"] = READ_CACHE_CONTROL_HEADER
     if use_cache:
-        response.headers["Cache-Control"] = "public, max-age=15, stale-while-revalidate=30"
         cached_detail = get_read_cache().get(detail_cache_key)
         if isinstance(cached_detail, EventClusterDetailResponse):
             return cached_detail
@@ -315,14 +383,21 @@ async def get_event_detail(
             detail=f"EventCluster '{cluster_id}' not found.",
         )
 
+    retention_cutoff = compute_retention_cutoff(get_utc_now(), settings=settings)
     art_rows = (
         await session.execute(
             select(Article, Source)
             .join(Source, Source.id == Article.source_id)
-            .where(Article.cluster_id == cluster_id)
+            .where(Article.cluster_id == cluster_id, Article.published_at >= retention_cutoff)
             .order_by(Article.published_at.asc())
         )
     ).all()
+
+    if not art_rows:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=f"EventCluster '{cluster_id}' has no active articles within retention window.",
+        )
 
     article_ids = [row.Article.id for row in art_rows]
     ent_by_art: dict[UUID, list[EventEntityBadge]] = defaultdict(list)
@@ -365,16 +440,14 @@ async def get_event_detail(
     seen_sources: dict[tuple[str, LangCode], EventSourcePreview] = {}
     earliest_vi_dt: datetime | None = None
     earliest_en_dt: datetime | None = None
+    pub_dts: list[datetime] = []
 
     for row in art_rows:
         art = row.Article
         src = row.Source
         lang_code: LangCode = "vi" if art.lang == "vi" else "en"
-        pub_aware = (
-            art.published_at.replace(tzinfo=UTC)
-            if art.published_at.tzinfo is None
-            else art.published_at.astimezone(UTC)
-        )
+        pub_aware = ensure_utc(art.published_at)
+        pub_dts.append(pub_aware)
         if lang_code == "vi" and earliest_vi_dt is None:
             earliest_vi_dt = pub_aware
         if lang_code == "en" and earliest_en_dt is None:
@@ -429,20 +502,23 @@ async def get_event_detail(
             1,
         )
 
+    pos_cnt = vi_b.positive_count + en_b.positive_count
+    neu_cnt = vi_b.neutral_count + en_b.neutral_count
+    neg_cnt = vi_b.negative_count + en_b.negative_count
     cluster_summary = EventClusterSummary(
         cluster_id=cluster.id,
         canonical_title_vi=cluster.canonical_title_vi,
         summary_vi=cluster.summary_vi,
         primary_topic=cluster.primary_topic,
-        first_seen_at=_utc_iso(cluster.first_seen_at),
-        last_updated_at=_utc_iso(cluster.last_updated_at),
-        vi_article_count=cluster.vi_article_count,
-        en_article_count=cluster.en_article_count,
-        total_articles=cluster.vi_article_count + cluster.en_article_count,
-        lang_coverage=_coverage_label(cluster.vi_article_count, cluster.en_article_count),
-        sentiment_pos_count=cluster.sentiment_pos_count,
-        sentiment_neu_count=cluster.sentiment_neu_count,
-        sentiment_neg_count=cluster.sentiment_neg_count,
+        first_seen_at=_utc_iso(min(pub_dts)),
+        last_updated_at=_utc_iso(max(pub_dts)),
+        vi_article_count=vi_b.total_articles,
+        en_article_count=en_b.total_articles,
+        total_articles=len(articles),
+        lang_coverage=_coverage_label(vi_b.total_articles, en_b.total_articles),
+        sentiment_pos_count=pos_cnt,
+        sentiment_neu_count=neu_cnt,
+        sentiment_neg_count=neg_cnt,
         sources=sorted(seen_sources.values(), key=lambda s: (s.lang, s.source_name)),
         top_entities=top_badges,
     )
@@ -461,5 +537,5 @@ async def get_event_detail(
         comparison=comparison,
     )
     if use_cache:
-        get_read_cache().set(detail_cache_key, detail_result, ttl_sec=45.0)
+        get_read_cache().set(detail_cache_key, detail_result, ttl_sec=READ_CACHE_TTL_SEC)
     return detail_result

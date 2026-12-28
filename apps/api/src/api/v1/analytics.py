@@ -1,5 +1,5 @@
 import unicodedata
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -10,6 +10,12 @@ from src.api.dependencies import get_trend_analytics_service
 from src.api.v1.schemas import HourlySentimentBucket, PulseAnalyticsResponse
 from src.core.config import get_settings
 from src.core.read_cache import get_read_cache
+from src.core.retention import (
+    READ_CACHE_CONTROL_HEADER,
+    READ_CACHE_TTL_SEC,
+    compute_retention_cutoff,
+    get_utc_now,
+)
 from src.db.models import Article, ArticleEntity, Entity
 from src.db.session import get_db_session
 from src.retrieval.schemas import TopicSlug, TrendQueryInput
@@ -32,13 +38,20 @@ async def get_analytics_pulse(
     analytics_service: TrendAnalyticsService = Depends(get_trend_analytics_service),  # noqa: B008
 ) -> PulseAnalyticsResponse:
     """Serve Pulse Feed strip metrics combining TrendAnalyticsService with hourly trends."""
-    now_utc = datetime.now(UTC)
-    max_hours = analytics_service.settings.analytics_max_days_back * 24
+    settings = get_settings()
+    now_utc = get_utc_now()
+    max_hours = (
+        min(
+            analytics_service.settings.analytics_max_days_back,
+            settings.news_retention_days,
+        )
+        * 24
+    )
     eff_hours = max(1, min(hours, max_hours))
-    use_cache = get_settings().app_env != "test"
-    cache_key = f"pulse:v1:{eff_hours}:{topic or ''}:{(entity or '').strip().lower()}"
+    use_cache = settings.app_env != "test"
+    cache_key = f"pulse:v2:{eff_hours}:{topic or ''}:{(entity or '').strip().lower()}"
+    response.headers["Cache-Control"] = READ_CACHE_CONTROL_HEADER
     if use_cache:
-        response.headers["Cache-Control"] = "public, max-age=15, stale-while-revalidate=30"
         cached = get_read_cache().get(cache_key)
         if isinstance(cached, PulseAnalyticsResponse):
             return cached
@@ -55,7 +68,8 @@ async def get_analytics_pulse(
         reference_time=now_utc,
     )
 
-    cutoff_hours_dt = now_utc - timedelta(hours=eff_hours)
+    retention_cutoff = compute_retention_cutoff(now_utc, settings=settings)
+    cutoff_hours_dt = max(retention_cutoff, now_utc - timedelta(hours=eff_hours))
     conditions: list[ColumnElement[bool]] = [Article.published_at >= cutoff_hours_dt]
     if topic is not None:
         conditions.append(Article.topic == topic)
@@ -146,5 +160,5 @@ async def get_analytics_pulse(
         summary_markdown_vi=trend_report.summary_markdown_vi,
     )
     if use_cache:
-        get_read_cache().set(cache_key, result, ttl_sec=45.0)
+        get_read_cache().set(cache_key, result, ttl_sec=READ_CACHE_TTL_SEC)
     return result

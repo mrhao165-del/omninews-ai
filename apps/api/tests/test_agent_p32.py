@@ -677,6 +677,7 @@ def test_router_backup_models_and_multimodal_chunk_extraction() -> None:
     )
 
     cfg = Settings(
+        _env_file=None,
         gemini_api_key="dummy-gem-key",
         groq_api_key="dummy-groq-key",
         gemini_backup_models=["gemini-3.1-flash-lite", "gemini-3.8-flash"],

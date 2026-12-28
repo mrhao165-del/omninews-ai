@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 
 export const maxDuration = 60;
@@ -197,10 +197,9 @@ export async function POST(request: Request) {
     const rejected = report.rejected_short_or_invalid ?? 0;
     const dupes = report.duplicates_skipped ?? 0;
 
-    if (inserted > 0) {
-      revalidatePath("/");
-      revalidatePath("/trends");
-    }
+    revalidateTag("news-feed");
+    revalidatePath("/");
+    revalidatePath("/trends");
 
     return NextResponse.json({
       status: report.status ?? "completed",
