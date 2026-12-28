@@ -2461,6 +2461,29 @@ async def cmd_audit_quality(apply: bool = False, session_factory: Any = None) ->
     return summary
 
 
+async def cmd_archive(args: argparse.Namespace) -> int:
+    from src.retention.archive import score_articles
+    from src.retention.audit import archive_report, run_scoring
+
+    cfg = get_settings()
+    factory = get_session_factory()
+    if args.command == "score-articles":
+        if args.dry_run:
+            report = await score_articles(factory, cfg, backfill=True, preview=True)
+        else:
+            report = await run_scoring(factory, cfg, backfill=True)
+    else:
+        report = await archive_report(factory, cfg, getattr(args, "article_id", None))
+    print(json.dumps(report, ensure_ascii=False, indent=2, default=str))
+    return (
+        1
+        if report.get("deferred")
+        or report.get("backfill_ready") is False
+        or (args.command == "explain-retention" and not report["items"])
+        else 0
+    )
+
+
 async def cmd_retention(
     *,
     apply: bool = False,
@@ -2520,7 +2543,7 @@ async def cmd_retention(
 
     report = await service.apply(factory, max_runtime_sec=240.0)
     print(report.model_dump_json(indent=2))
-    return 0 if not report.errors else 1
+    return 0 if not report.errors and not report.noop_reason else 1
 
 
 async def cmd_retention_audit(
@@ -2591,6 +2614,13 @@ def main() -> int:
         help="Delete invalid/empty/orphan articles from PostgreSQL and Qdrant",
     )
 
+    scoring = subparsers.add_parser("score-articles")
+    modes = scoring.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--dry-run", action="store_true")
+    modes.add_argument("--backfill", action="store_true")
+    subparsers.add_parser("retention-report")
+    explain = subparsers.add_parser("explain-retention")
+    explain.add_argument("--article-id", type=UUID, required=True)
     retention_parser = subparsers.add_parser(
         "retention",
         help="Preview (--dry-run) or execute (--apply, dev/test only) 7-day rolling news retention",
@@ -2650,6 +2680,8 @@ def main() -> int:
     if args.command == "audit-quality":
         asyncio.run(cmd_audit_quality(apply=bool(args.apply)))
         return 0
+    if args.command in {"score-articles", "retention-report", "explain-retention"}:
+        return asyncio.run(cmd_archive(args))
     if args.command == "retention":
         return asyncio.run(cmd_retention(apply=bool(args.apply)))
     if args.command == "retention-audit":

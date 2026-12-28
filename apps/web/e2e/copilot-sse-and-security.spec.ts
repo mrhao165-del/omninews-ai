@@ -132,10 +132,21 @@ test.describe("AI Research Copilot SSE, Citation Popover & XSS Resistance E2E", 
     await expect(page.getByText("Tùy chọn truy xuất nâng cao")).toBeVisible();
     await page.keyboard.press("Escape");
 
+    const scope = page.getByRole("combobox", { name: "Phạm vi tìm kiếm" });
+    await expect(scope).toHaveText("7 ngày qua");
+    for (const days of [14, 30]) {
+      await scope.click();
+      await page.getByRole("option", { name: days + " ngày qua" }).click();
+      await expect(scope).toHaveText(days + " ngày qua");
+    }
+    const outbound = page.waitForRequest(
+      (req) => req.method() === "POST" && req.url().endsWith("/api/v1/chat/stream")
+    );
     // Submit question
     const composer = page.getByLabel("Nhập câu hỏi nghiên cứu tin tức đa ngữ");
     await composer.fill("Diễn biến mới nhất về chip AI NVIDIA?");
     await page.getByRole("button", { name: "Hỏi ngay" }).click();
+    expect((await outbound).postDataJSON().search_scope_days).toBe(30);
 
     await expect(
       page.getByText(/nhu cầu chip AI Blackwell của NVIDIA tăng mạnh/i)

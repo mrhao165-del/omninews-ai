@@ -16,12 +16,14 @@ from src.retrieval.schemas import (
     RetrievalMode,
     RetrievalTelemetry,
     RetrievedSource,
+    SearchScopeDays,
 )
 
 
 class ChatStreamRequest(BaseModel):
     """Validated payload for POST /api/v1/chat/stream."""
 
+    search_scope_days: SearchScopeDays = 7
     question: str = Field(min_length=1, max_length=1200)
     thread_id: str | None = Field(default=None, max_length=128)
     retrieval_mode: RetrievalMode = "full_hybrid_rerank"

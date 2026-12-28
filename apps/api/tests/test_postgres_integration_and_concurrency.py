@@ -1,7 +1,7 @@
 """Real PostgreSQL 16 + Real Qdrant Server integration & concurrency verification suite.
 
 Covers:
-- Full Alembic migration lifecycle on PG16 (0001 -> 0004 -> 0003 -> 0004) + catalog checks
+- Alembic on PG16 (0001 -> 0005 -> 0004 -> 0005 -> 0003 -> 0005) + catalog checks
 - PostgreSQL 16 EXPLAIN (ANALYZE, BUFFERS) index scan & latency benchmark on 10,000 articles
 - A-T15: Dual concurrent NewsRetentionService workers + 0 leaked advisory locks (Supavisor)
 - A-T16: Concurrent EventClusteringService + NewsRetentionService (zero lost articles/drift)
@@ -52,6 +52,7 @@ from src.nlp.clustering import EventClusteringService, _l2_normalize
 from src.nlp.enrichment import encode_embedding_bytes, make_chunk_point_id
 from src.retention.service import NewsRetentionService
 from src.vector.qdrant_setup import ensure_qdrant_collection, inspect_qdrant_collection
+from tests.retention_fixtures import seed_standard_backfill
 
 pytestmark = [pytest.mark.pg_integration, pytest.mark.asyncio]
 
@@ -144,8 +145,8 @@ async def _count_session_advisory_locks(pg_url: str) -> int:
         await engine.dispose()
 
 
-async def test_pg16_alembic_full_upgrade_0001_to_0004_downgrade_and_schema_invariants() -> None:
-    """Real PG16 Alembic 0001 -> 0004 -> 0003 -> 0004 + catalog FK/index verification."""
+async def test_pg16_alembic_full_upgrade_0001_to_0005_downgrade_and_schema_invariants() -> None:
+    """Real PG16 Alembic 0001 -> 0005 -> 0004 -> 0005 -> 0003 -> 0005 + FK/index checks."""
     pg_url, _ = _get_test_urls()
     await _reset_pg_schema_and_migrate(pg_url)
 
@@ -170,6 +171,8 @@ async def test_pg16_alembic_full_upgrade_0001_to_0004_downgrade_and_schema_invar
                 "article_entities",
                 "ingestion_runs",
                 "retention_outbox",
+                "article_retention_decisions",
+                "retention_logs",
             }.issubset(tables)
 
             indexes = set(
@@ -181,6 +184,8 @@ async def test_pg16_alembic_full_upgrade_0001_to_0004_downgrade_and_schema_invar
             )
             assert "idx_articles_published_id_desc" in indexes
             assert "idx_retention_outbox_status_updated" in indexes
+
+            assert "ix_article_retention_decisions_retain_until" in indexes
 
             # retention_outbox MUST have ZERO foreign keys (survives article deletion!)
             outbox_fks = list(
@@ -216,11 +221,37 @@ async def test_pg16_alembic_full_upgrade_0001_to_0004_downgrade_and_schema_invar
                 ).all()
             }
             assert fk_rules.get(("article_entities", "article_id")) == "CASCADE"
+            assert fk_rules.get(("article_retention_decisions", "article_id")) == "CASCADE"
             assert fk_rules.get(("articles", "cluster_id")) == "SET NULL"
     finally:
         await engine.dispose()
 
-    # Downgrade 0004 -> 0003 and verify clean removal, then re-upgrade to head
+    for direction, revision in (
+        ("downgrade", "0004_retention_outbox"),
+        ("upgrade", "0005_intelligent_retention"),
+    ):
+        await _run_alembic_async(pg_url, direction, revision)
+        engine = create_async_engine(pg_url)
+        try:
+            async with engine.connect() as conn:
+                assert (
+                    await conn.scalar(text("SELECT version_num FROM alembic_version")) == revision
+                )
+                names = set(
+                    await conn.scalars(
+                        text(
+                            "SELECT table_name FROM information_schema.tables "
+                            "WHERE table_schema = 'public'"
+                        )
+                    )
+                )
+                assert "retention_outbox" in names
+                for table in ("article_retention_decisions", "retention_logs"):
+                    assert (table in names) == (direction == "upgrade")
+        finally:
+            await engine.dispose()
+
+    # Downgrade to 0003 and verify clean removal, then re-upgrade to head
     await _run_alembic_async(pg_url, "downgrade", "0003_article_event_emb")
     engine = create_async_engine(pg_url)
     try:
@@ -489,6 +520,7 @@ async def test_pg16_a_t15_dual_concurrent_cleanup_workers_and_zero_advisory_lock
                     ),
                 ]
             )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         # Seed 2 chunks per article in real Qdrant server (300 expired + 50 valid = 350 points)
@@ -527,6 +559,9 @@ async def test_pg16_a_t15_dual_concurrent_cleanup_workers_and_zero_advisory_lock
             news_retention_days=7,
             news_retention_batch_size=100,
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         svc1 = NewsRetentionService(settings=cfg, qdrant_client=qdrant)
         svc2 = NewsRetentionService(settings=cfg, qdrant_client=qdrant)
@@ -741,6 +776,7 @@ async def test_pg16_a_t16_concurrent_ingestion_clustering_and_retention_cleanup(
                             event_embedding=encode_embedding_bytes(vec_b if use_b else vec_a),
                         )
                     )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         cfg = Settings(
@@ -752,6 +788,9 @@ async def test_pg16_a_t16_concurrent_ingestion_clustering_and_retention_cleanup(
             news_retention_days=7,
             news_retention_batch_size=25,  # Forces 4 PG transactions to maximize overlap!
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         ret_svc = NewsRetentionService(settings=cfg, qdrant_client=qdrant)
         cl_svc = EventClusteringService(settings=cfg, qdrant_client=qdrant)
@@ -849,6 +888,7 @@ async def test_qdrant_server_a_t13_a_t14_real_indexes_multi_chunk_and_outbox_rec
                     ),
                 ]
             )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         cfg = Settings(
@@ -859,6 +899,9 @@ async def test_qdrant_server_a_t13_a_t14_real_indexes_multi_chunk_and_outbox_rec
             qdrant_collection=collection,
             news_retention_days=7,
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         svc = NewsRetentionService(settings=cfg, qdrant_client=qdrant)
 
@@ -970,4 +1013,58 @@ async def test_pg16_pr2_ingestion_lease_concurrency_and_zero_advisory_lock_leak(
         assert next_winner is not None and next_winner != winners[0]
         assert await _count_session_advisory_locks(pg_url) == 0
     finally:
+        await engine.dispose()
+
+
+async def test_pg16_archive_sync_and_one_shot_trial() -> None:
+    """An interrupted first rollout must not unlock the entire archive next hour."""
+    from sqlalchemy import event
+
+    from src.retention.archive import score_articles
+    from src.retention.audit import mark_backfill_ready, sync_decisions
+    from tests.test_policy_lifecycle import NOW, config, seed
+
+    pg_url, qd_url = _get_test_urls()
+    await _reset_pg_schema_and_migrate(pg_url)
+    engine = create_async_engine(pg_url)
+    sf = async_sessionmaker(engine, expire_on_commit=False)
+    client = AsyncQdrantClient(url=qd_url, timeout=15, check_compatibility=False)
+    cfg = config()
+    name = f"test_news08_{uuid4().hex}"
+    cfg.qdrant_collection = name
+    calls = 0
+
+    def count_query(*args: Any) -> None:
+        nonlocal calls
+        calls += 1
+
+    try:
+        ids = await seed(sf, [8] * 24)
+        await ensure_qdrant_collection(client, name)
+        await client.upsert(
+            name,
+            points=[
+                PointStruct(
+                    id=str(uid), vector={"dense": _unit_vec(3)}, payload={"article_id": str(uid)}
+                )
+                for uid in ids
+            ],
+        )
+        event.listen(engine.sync_engine, "before_cursor_execute", count_query)
+        t = time.perf_counter()
+        report = await score_articles(sf, cfg, backfill=True, now=NOW)
+        assert report["evaluated"] == 24
+        sync = await sync_decisions(sf, cfg, client)
+        print(f"Archive: SQL={calls}, synced={sync}, elapsed={time.perf_counter() - t:.3f}s")
+        assert sync["synced"] == 24
+        assert await mark_backfill_ready(sf, cfg)
+        points = await client.retrieve(name, ids=[str(ids[0])], with_payload=True)
+        assert points[0].payload and points[0].payload["policy_version"] == "v1"
+        svc = NewsRetentionService(cfg, client)
+        assert (await svc.apply(sf, now_utc=NOW)).articles_deleted == 20
+        assert (await svc.apply(sf, now_utc=NOW)).articles_deleted == 0
+        assert (await client.count(name)).count == 4
+    finally:
+        await client.delete_collection(name)
+        await client.close()
         await engine.dispose()

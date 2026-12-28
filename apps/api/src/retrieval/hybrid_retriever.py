@@ -19,12 +19,14 @@ from qdrant_client.models import (
     ScoredPoint,
     SparseVector,
 )
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from src.core.config import Settings, get_settings
 from src.core.retention import compute_retention_cutoff, ensure_utc, get_utc_now
 from src.nlp.canonicalizer import EntityCanonicalizer
 from src.nlp.schemas import HybridVectorEmbedding, RerankItem, SentimentLabel
 from src.nlp.service import get_nlp_service
+from src.retrieval.archive import ARCHIVE_TIERS, verified_archive_keys
 from src.retrieval.context_formatter import format_untrusted_context_xml
 from src.retrieval.schemas import (
     HybridRetrievalResult,
@@ -34,6 +36,7 @@ from src.retrieval.schemas import (
     RetrievalTelemetry,
     RetrievedSource,
     SearchFilters,
+    SearchScopeDays,
 )
 
 logger = structlog.get_logger(__name__)
@@ -123,23 +126,36 @@ def _parse_candidate(point_id: str, payload: dict[str, Any], rrf_score: float) -
     )
 
 
+def _search_cutoff(
+    now: datetime, active_cutoff: datetime, filters: SearchFilters | None, scope: SearchScopeDays
+) -> datetime:
+    """A narrower explicit planner window wins over the selected scope."""
+    cutoff = now - timedelta(days=scope) if scope in (14, 30) else active_cutoff
+    if (
+        filters is not None
+        and filters.time_window_hours is not None
+        and (scope == 7 or "time_window_hours" in filters.model_fields_set)
+    ):
+        return max(cutoff, now - timedelta(hours=filters.time_window_hours))
+    return cutoff
+
+
 def build_qdrant_filter(
     filters: SearchFilters | None,
     *,
     canonicalizer: EntityCanonicalizer,
     reference_time: datetime | None = None,
     retention_days: int = 7,
+    search_scope_days: SearchScopeDays = 7,
+    policy_version: str | None = None,
 ) -> tuple[Filter | None, list[str]]:
-    """Translate SearchFilters into an indexed Qdrant Filter enforcing the <=7-day retention cap."""
-    conditions: list[FieldCondition] = []
+    """Keep active news accessible without archive metadata, including legacy points."""
+    conditions: list[FieldCondition | Filter] = []
     now_utc = ensure_utc(reference_time) if reference_time is not None else get_utc_now()
-    retention_cutoff = compute_retention_cutoff(now_utc, retention_days=retention_days)
-
-    if filters is not None and filters.time_window_hours is not None:
-        requested_cutoff = now_utc - timedelta(hours=filters.time_window_hours)
-        effective_cutoff = max(retention_cutoff, requested_cutoff)
-    else:
-        effective_cutoff = retention_cutoff
+    active_cutoff = compute_retention_cutoff(now_utc, retention_days=retention_days)
+    effective_cutoff = _search_cutoff(
+        now_utc, active_cutoff, filters, search_scope_days if policy_version else 7
+    )
 
     cutoff_ts = int(effective_cutoff.timestamp())
     conditions.append(
@@ -148,6 +164,29 @@ def build_qdrant_filter(
             range=Range(gte=float(cutoff_ts)),
         )
     )
+
+    if effective_cutoff < active_cutoff and policy_version is not None:
+        conditions.append(
+            Filter(
+                should=[
+                    FieldCondition(
+                        key="published_at_ts", range=Range(gte=int(active_cutoff.timestamp()))
+                    ),
+                    Filter(
+                        must=[
+                            FieldCondition(
+                                key="retain_until_ts", range=Range(gte=int(now_utc.timestamp()))
+                            ),
+                            # Check policy_version on returned payloads and again in SQL.
+                            # Only indexed fields are allowed in strict Qdrant queries.
+                            FieldCondition(
+                                key="retention_tier", match=MatchAny(any=list(ARCHIVE_TIERS))
+                            ),
+                        ]
+                    ),
+                ]
+            )
+        )
 
     if filters is None:
         return Filter(must=list(conditions)), []
@@ -205,8 +244,10 @@ class HybridNewsRetriever:
         settings: Settings | None = None,
         nlp_service: RetrievalNLPProtocol | None = None,
         qdrant_client: AsyncQdrantClient | None = None,
+        session_factory: async_sessionmaker[AsyncSession] | None = None,
     ) -> None:
         self.settings = settings or get_settings()
+        self._session_factory = session_factory
         self._nlp_service = nlp_service
         self._external_qdrant = qdrant_client
         self._managed_qdrant: AsyncQdrantClient | None = None
@@ -253,6 +294,7 @@ class HybridNewsRetriever:
         *,
         user_question: str,
         plan: QueryPlan,
+        search_scope_days: SearchScopeDays = 7,
         mode: RetrievalMode = "full_hybrid_rerank",
         top_k: int | None = None,
         top_n: int | None = None,
@@ -266,6 +308,7 @@ class HybridNewsRetriever:
             query_vi=plan.query_vi,
             query_en=plan.query_en,
             filters=plan.filters,
+            search_scope_days=search_scope_days,
             mode=mode,
             top_k=top_k,
             top_n=top_n,
@@ -281,6 +324,7 @@ class HybridNewsRetriever:
         query_vi: str | None = None,
         query_en: str | None = None,
         filters: SearchFilters | None = None,
+        search_scope_days: SearchScopeDays = 7,
         mode: RetrievalMode = "full_hybrid_rerank",
         top_k: int | None = None,
         top_n: int | None = None,
@@ -311,21 +355,22 @@ class HybridNewsRetriever:
         clean_en = unicodedata.normalize("NFC", query_en or "").strip()
 
         now_utc = ensure_utc(reference_time) if reference_time is not None else get_utc_now()
-        retention_cutoff = compute_retention_cutoff(now_utc, settings=self.settings)
-        if filters is not None and filters.time_window_hours is not None:
-            min_allowed_ts = int(
-                max(
-                    retention_cutoff, now_utc - timedelta(hours=filters.time_window_hours)
-                ).timestamp()
-            )
-        else:
-            min_allowed_ts = int(retention_cutoff.timestamp())
+        active_days = min(7, self.settings.news_retention_days)
+        active_cutoff = compute_retention_cutoff(now_utc, retention_days=active_days)
+        archive = self.settings.news_archive_search_enabled and search_scope_days in (14, 30)
+        min_allowed_ts = int(
+            _search_cutoff(
+                now_utc, active_cutoff, filters, search_scope_days if archive else 7
+            ).timestamp()
+        )
 
         qdrant_filter, resolved_entities = build_qdrant_filter(
             filters,
             canonicalizer=nlp.canonicalizer,
             reference_time=now_utc,
-            retention_days=self.settings.news_retention_days,
+            retention_days=active_days,
+            search_scope_days=search_scope_days,
+            policy_version=self.settings.news_retention_policy_version if archive else None,
         )
 
         if not clean_vi and not clean_en:
@@ -419,6 +464,40 @@ class HybridNewsRetriever:
 
         # Drop empty-excerpt and out-of-window expired candidates defensively
         candidates = [c for c in candidates if c.excerpt and c.published_at_ts >= min_allowed_ts]
+        if archive:
+            cutoff_ts = int(active_cutoff.timestamp())
+            # Also verify vector metadata locally when a stale replica ignores a filter.
+            approved_points = set()
+            for point in (*vi_points, *en_points):
+                data = point.payload or {}
+                until = data.get("retain_until_ts")
+                if (
+                    isinstance(until, int)
+                    and until >= int(now_utc.timestamp())
+                    and data.get("retention_tier") in ARCHIVE_TIERS
+                    and data.get("policy_version") == self.settings.news_retention_policy_version
+                ):
+                    approved_points.add(str(point.id))
+            valid = await verified_archive_keys(
+                {
+                    c.article_id
+                    for c in candidates
+                    if c.published_at_ts < cutoff_ts and c.point_id in approved_points
+                },
+                settings=self.settings,
+                now=now_utc,
+                scope=search_scope_days,
+                session_factory=self._session_factory,
+            )
+            candidates = [
+                c
+                for c in candidates
+                if c.published_at_ts >= cutoff_ts
+                or (
+                    c.point_id in approved_points
+                    and (c.article_id, c.url, c.published_at_ts) in valid
+                )
+            ]
         vi_cand_count = sum(1 for c in candidates if c.lang == "vi")
         en_cand_count = sum(1 for c in candidates if c.lang == "en")
 

@@ -23,7 +23,7 @@ from src.core.config import Settings, get_settings
 from src.db.session import get_session_factory
 from src.nlp.service import NLPInferenceService, get_nlp_service
 from src.retrieval.hybrid_retriever import HybridNewsRetriever
-from src.retrieval.schemas import RetrievalMode
+from src.retrieval.schemas import RetrievalMode, SearchScopeDays
 from src.retrieval.sql_analytics import TrendAnalyticsService
 
 
@@ -84,6 +84,7 @@ class OmniNewsAgentRuntime:
             settings=self.settings,
             nlp_service=self.nlp_service,
             qdrant_client=qdrant_client,
+            session_factory=session_factory,
         )
         self.analytics_service = TrendAnalyticsService(
             settings=self.settings,
@@ -122,6 +123,7 @@ class OmniNewsAgentRuntime:
         user_question: str,
         *,
         thread_id: str,
+        search_scope_days: SearchScopeDays = 7,
         retrieval_mode: RetrievalMode = "full_hybrid_rerank",
         enable_corrective_loop: bool = True,
         forced_cluster_id: str | None = None,
@@ -133,6 +135,7 @@ class OmniNewsAgentRuntime:
         """Execute a complete conversation turn on the given checkpointed thread_id."""
         turn_input = build_turn_input(
             user_question,
+            search_scope_days=search_scope_days if self.settings.news_archive_search_enabled else 7,
             retrieval_mode=retrieval_mode,
             enable_corrective_loop=enable_corrective_loop,
             forced_cluster_id=forced_cluster_id,
@@ -160,6 +163,7 @@ class OmniNewsAgentRuntime:
         user_question: str,
         *,
         thread_id: str,
+        search_scope_days: SearchScopeDays = 7,
         retrieval_mode: RetrievalMode = "full_hybrid_rerank",
         enable_corrective_loop: bool = True,
         forced_cluster_id: str | None = None,
@@ -170,6 +174,7 @@ class OmniNewsAgentRuntime:
         """Yield LangGraph v2 stream events (node steps + synthesis token deltas) for SSE."""
         turn_input = build_turn_input(
             user_question,
+            search_scope_days=search_scope_days if self.settings.news_archive_search_enabled else 7,
             retrieval_mode=retrieval_mode,
             enable_corrective_loop=enable_corrective_loop,
             forced_cluster_id=forced_cluster_id,

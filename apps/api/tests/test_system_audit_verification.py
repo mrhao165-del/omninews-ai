@@ -53,9 +53,11 @@ def test_invariant_1_supavisor_pooler_settings_and_psycopg_dsn() -> None:
     assert get_engine is not None
 
 
-def test_invariant_2_qdrant_required_seven_payload_indexes() -> None:
-    """Invariant 2: omninews_chunks_v1 maintains all 7 required payload indexes."""
+def test_invariant_2_qdrant_required_nine_payload_indexes() -> None:
+    """Invariant 2: omninews_chunks_v1 maintains all 9 required payload indexes."""
     expected: dict[str, PayloadSchemaType] = {
+        "retain_until_ts": PayloadSchemaType.INTEGER,
+        "retention_tier": PayloadSchemaType.KEYWORD,
         "article_id": PayloadSchemaType.UUID,
         "cluster_id": PayloadSchemaType.UUID,
         "published_at_ts": PayloadSchemaType.INTEGER,

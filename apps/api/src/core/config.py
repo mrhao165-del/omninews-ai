@@ -64,6 +64,16 @@ class Settings(BaseSettings):
     ingest_max_article_age_days: int = Field(default=7, ge=1, le=365)
     news_retention_days: int = Field(default=7, ge=1, le=30)
     news_retention_batch_size: int = Field(default=100, ge=1, le=500)
+    news_importance_scoring_enabled: bool = False
+    news_intelligent_retention_enabled: bool = False
+    news_archive_search_enabled: bool = False
+    news_important_retention_days: int = Field(14, ge=8, le=30)
+    news_high_value_retention_days: int = Field(30, ge=8, le=30)
+    news_important_score_threshold: int = Field(60, ge=1, le=99)
+    news_high_value_score_threshold: int = Field(80, ge=2, le=100)
+    news_archive_max_per_cluster: int = Field(5, ge=2, le=5)
+    news_retention_policy_version: str = Field("v1", min_length=1, max_length=40)
+    news_retention_trial_mode: bool = True
     news_retention_delete_enabled: bool = Field(default=False)
     ingest_enforce_freshness: bool | None = Field(default=None)
     ingest_max_response_bytes: int = Field(default=2_097_152, ge=131_072, le=10_485_760)

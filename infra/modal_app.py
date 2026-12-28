@@ -123,12 +123,21 @@ async def run_hourly_news_retention() -> dict[str, object]:
     settings = get_settings()
     service = NewsRetentionService(settings=settings)
     factory = get_session_factory()
-    if not settings.news_retention_delete_enabled:
+    from src.retention.audit import run_scoring
+    from src.retention.policy import deletion_allowed
+
+    scoring = {}
+    if settings.news_importance_scoring_enabled:
+        import asyncio
+        scoring = await asyncio.wait_for(run_scoring(factory, settings), timeout=180)
+    if not deletion_allowed(settings):
         async with factory() as session:
             dry = await service.dry_run(session)
         return {
             "mode": "dry_run_guard",
+            "scoring": scoring,
             "delete_enabled": False,
+            "qdrant_verified": dry.qdrant_verified,
             "expired_articles": dry.expired_articles,
             "clusters_to_delete": dry.clusters_to_delete,
             "clusters_to_update": dry.clusters_to_update,
@@ -136,5 +145,5 @@ async def run_hourly_news_retention() -> dict[str, object]:
             "expired_qdrant_points": dry.expired_qdrant_points,
         }
 
-    report = await service.apply(factory, max_runtime_sec=240.0)
+    report = await service.apply(factory, max_runtime_sec=60.0)
     return report.model_dump()

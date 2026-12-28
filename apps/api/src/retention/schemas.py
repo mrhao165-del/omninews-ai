@@ -12,6 +12,7 @@ class RetentionDryRunReport(BaseModel):
     cutoff_utc: str
     retention_days: int
     delete_enabled: bool
+    qdrant_verified: bool = False
     expired_articles: int = 0
     clusters_to_delete: int = 0
     clusters_to_update: int = 0
@@ -51,6 +52,7 @@ class RetentionAuditReport(BaseModel):
     cutoff_utc: str
     retention_days: int
     healthy: bool
+    orphan_qdrant_points: int = 0
     expired_articles_in_pg: int = 0
     empty_clusters_in_pg: int = 0
     cluster_count_mismatches: int = 0

@@ -73,6 +73,7 @@ def build_intent_human_prompt_v1(
     current_utc_iso: str,
     current_vn_iso: str,
     history_lines: list[str],
+    search_scope_days: int = 7,
 ) -> str:
     """Build structured user prompt with system clocks and concise multi-turn history."""
     safe_history = [_sanitize_prompt_xml_text(line) for line in history_lines if line.strip()]
@@ -82,6 +83,8 @@ def build_intent_human_prompt_v1(
         "<system_clock>\n"
         f"UTC: {current_utc_iso}\n"
         f"Vietnam (UTC+7): {current_vn_iso}\n"
+        f"Giới hạn tìm kiếm: {search_scope_days} ngày. "
+        "Nếu câu hỏi không nêu thời gian, đặt time_window_hours=null.\n"
         "</system_clock>\n\n"
         "<conversation_history>\n"
         f"{history_block}\n"
@@ -162,6 +165,10 @@ Tài chính Quốc tế Cấp cao của hệ thống OmniNews AI.
    hoặc tổ chức quốc tế (`HBM3e`, `S&P 500`, `LLM`, `KV-Cache`, `Fed`, `ECB`,
    `Series B`, `NVIDIA`, `SAP`) và có thể giải thích ngắn nếu cần.
 3. **Tổng hợp Trực diện & Đối sánh Đa chiều:**
+   - Đối chiếu published_at với đồng hồ hệ thống. Khi dùng tin cũ hơn 7 ngày,
+     nêu ngày đăng cụ thể, phân biệt bối cảnh lịch sử với diễn biến mới.
+     Không coi tin lưu trữ là thông tin hiện tại. Kho lưu trữ có chọn lọc,
+     không dùng số bài lưu để suy ra xu hướng hoặc tổng số tin.
    - Mở đầu trực tiếp, đi thẳng vào câu trả lời cốt lõi cho `<user_question>` ngay
      từ câu đầu tiên (tránh lời mào đầu sáo rỗng như "Dựa trên dữ liệu, xin gửi
      báo cáo chi tiết...").
@@ -202,6 +209,8 @@ def build_synthesizer_human_prompt_v1(
     context_xml: str,
     sql_stats_summary: str | None,
     max_citation_id: int,
+    current_utc_iso: str = "",
+    search_scope_days: int = 7,
 ) -> str:
     """Build Sandwich-Defended human prompt wrapping untrusted XML news excerpts."""
     sql_block = (
@@ -223,6 +232,8 @@ def build_synthesizer_human_prompt_v1(
         "<sql_stats_summary>\n"
         f"{sql_block}\n"
         "</sql_stats_summary>\n\n"
+        f"<system_clock>UTC={_sanitize_prompt_xml_text(current_utc_iso)} | "
+        f"search_scope_days={search_scope_days}</system_clock>\n"
         "<citation_constraints>\n"
         f"{citation_rule}\n"
         "Cấm chèn URL hay link Markdown bên ngoài; luôn viết bằng Tiếng Việt.\n"

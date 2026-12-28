@@ -115,6 +115,7 @@ async def stream_agent_sse(
         payload.question,
         thread_id=thread_id,
         retrieval_mode=payload.retrieval_mode,
+        search_scope_days=payload.search_scope_days,
         enable_corrective_loop=payload.enable_corrective_loop,
         forced_cluster_id=str(payload.cluster_id) if payload.cluster_id else None,
     )
@@ -191,7 +192,11 @@ async def stream_agent_sse(
                     )
                     yield {"event": "agent_step", "data": done_step.model_dump_json()}
 
-                    if name == "HybridRetrieveAndRerank":
+                    if name in (
+                        "HybridRetrieveAndRerank",
+                        "VietnameseSynthesizer",
+                        "CitationAndLanguageValidator",
+                    ):
                         raw_srcs = output.get("retrieved_sources")
                         if isinstance(raw_srcs, list):
                             typed_srcs = [s for s in raw_srcs if isinstance(s, RetrievedSource)]

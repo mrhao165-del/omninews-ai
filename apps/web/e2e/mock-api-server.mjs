@@ -519,6 +519,11 @@ const server = http.createServer((req, res) => {
     return;
   }
 
+  if (url.pathname === "/api/v1/chat/scopes") {
+    res.writeHead(200);
+    res.end(JSON.stringify([7, 14, 30]));
+    return;
+  }
   if (url.pathname === "/api/v1/system/health") {
     res.writeHead(200);
     res.end(

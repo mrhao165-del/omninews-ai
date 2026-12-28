@@ -47,6 +47,7 @@ from src.agent import (
 from src.api.dependencies import get_agent_runtime
 from src.api.v1 import build_api_v1_router
 from src.core.config import Settings
+from src.core.read_cache import invalidate_read_caches
 from src.core.retention import compute_retention_cutoff, override_utc_now
 from src.db.base import Base
 from src.db.models import (
@@ -70,6 +71,7 @@ from src.retention.service import NewsRetentionService
 from src.retrieval.hybrid_retriever import HybridNewsRetriever, build_qdrant_filter
 from src.retrieval.schemas import QueryPlan, SearchFilters
 from src.vector.qdrant_setup import ensure_qdrant_collection
+from tests.retention_fixtures import seed_standard_backfill
 
 _API_DIR = Path(__file__).resolve().parents[1]
 _FIXED_NOW = datetime(2026, 12, 28, 12, 0, 0, tzinfo=UTC)
@@ -93,6 +95,8 @@ def _unit_vec(seed: int) -> list[float]:
 
 
 async def _make_mem_db() -> tuple[Any, async_sessionmaker[AsyncSession]]:
+    # A fresh database must not reuse HTTP responses from a previous fixture.
+    invalidate_read_caches()
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
@@ -490,6 +494,7 @@ async def test_a_t04_t05_t06_boundary_6d23h_exact_168h_and_168h_plus_1s() -> Non
                     ),
                 ]
             )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         vec = _unit_vec(456)
@@ -526,6 +531,9 @@ async def test_a_t04_t05_t06_boundary_6d23h_exact_168h_and_168h_plus_1s() -> Non
                 app_env="test",
                 news_retention_days=7,
                 news_retention_delete_enabled=True,
+                news_intelligent_retention_enabled=True,
+                news_importance_scoring_enabled=True,
+                news_retention_trial_mode=False,
             ),
             qdrant_client=qdrant,
         )
@@ -983,6 +991,7 @@ async def test_a_t11_t12_t13_cluster_delete_recalc_orphan_entities_and_multi_chu
                     ),
                 ]
             )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         # A-T13: Seed 3 chunks (chunk_index=0, 1, 2) per article = 9 total Qdrant points
@@ -1021,6 +1030,9 @@ async def test_a_t11_t12_t13_cluster_delete_recalc_orphan_entities_and_multi_chu
                 news_retention_days=7,
                 news_retention_batch_size=100,
                 news_retention_delete_enabled=True,
+                news_intelligent_retention_enabled=True,
+                news_importance_scoring_enabled=True,
+                news_retention_trial_mode=False,
             ),
             qdrant_client=qdrant,
         )
@@ -1110,6 +1122,7 @@ async def test_a_t14_outbox_fail_closed_all_p1_modes_recovery_and_monotonic_budg
                     chunk_count=2,
                 )
             )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         # Mode 1: qdrant is None (QDRANT_URL empty) -> fail fast, 0 PG deletes, audit unhealthy
@@ -1119,6 +1132,9 @@ async def test_a_t14_outbox_fail_closed_all_p1_modes_recovery_and_monotonic_budg
             qdrant_url="",
             news_retention_days=7,
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         svc_no_q = NewsRetentionService(settings=no_qdrant_cfg, qdrant_client=None)
         rep_no_q = await svc_no_q.apply(sf, now_utc=_FIXED_NOW)
@@ -1137,6 +1153,9 @@ async def test_a_t14_outbox_fail_closed_all_p1_modes_recovery_and_monotonic_budg
             app_env="test",
             news_retention_days=7,
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         svc_missing_col = NewsRetentionService(settings=enabled_cfg, qdrant_client=qdrant)
         rep_missing_col = await svc_missing_col.apply(sf, now_utc=_FIXED_NOW)
@@ -1327,6 +1346,7 @@ async def test_a_t15_a_t16_concurrent_cleanup_and_concurrent_ingestion_unit(tmp_
                 for i in range(5)
             ]
             session.add_all(exp_arts + valid_arts)
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         cfg = Settings(
@@ -1335,6 +1355,9 @@ async def test_a_t15_a_t16_concurrent_cleanup_and_concurrent_ingestion_unit(tmp_
             news_retention_days=7,
             news_retention_batch_size=15,
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
 
         # A-T15: Run two NewsRetentionService.apply() workers concurrently!
@@ -1848,6 +1871,7 @@ async def test_a_t19_idempotent_rerun_delete_flag_latch_and_cli_guards() -> None
                     ),
                 ]
             )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         vec = _unit_vec(19)
@@ -1894,6 +1918,9 @@ async def test_a_t19_idempotent_rerun_delete_flag_latch_and_cli_guards() -> None
             app_env="production",
             database_url="postgresql+asyncpg://u:p@aws-1.pooler.supabase.com:6543/postgres",
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         with patch("src.ingestion.cli.get_settings", return_value=cloud_cfg):
             assert await cmd_retention(apply=True, session_factory=sf) == 2
@@ -1904,6 +1931,9 @@ async def test_a_t19_idempotent_rerun_delete_flag_latch_and_cli_guards() -> None
             app_env="test",
             news_retention_days=7,
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         svc_on = NewsRetentionService(settings=enabled_cfg, qdrant_client=qdrant)
         run1 = await svc_on.apply(sf, now_utc=_FIXED_NOW)

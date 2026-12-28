@@ -123,6 +123,7 @@ class AsyncIngestionPipeline:
         http_client: httpx.AsyncClient | None = None,
     ) -> IngestionBatchReport:
         """Discover, pre-deduplicate, fetch, sanitize, and persist articles."""
+        inserted_ids: list[UUID] = []
         eff_run_id = run_id or uuid4()
         started_at = datetime.now(UTC)
         t0 = time.perf_counter()
@@ -329,6 +330,24 @@ class AsyncIngestionPipeline:
             )
             session.add(run_row)
         await session.commit()
+        if (
+            self.settings.news_importance_scoring_enabled
+            and inserted_ids
+            and report.status != "failed"
+        ):
+            from sqlalchemy.ext.asyncio import async_sessionmaker
+
+            from src.retention.archive import score_articles
+
+            try:
+                await score_articles(
+                    async_sessionmaker(session.bind, expire_on_commit=False),
+                    self.settings,
+                    ids=inserted_ids,
+                )
+            except Exception as exc:
+                # Committed ingestion is independent. Missing decisions retry hourly.
+                logger.warning("retention_scoring_deferred", error_type=type(exc).__name__)
         return report
 
     async def _discover_all(

@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 
 from src.nlp.schemas import SentimentLabel
 
+SearchScopeDays = Literal[7, 14, 30]
 RetrievalMode = Literal["naive_dense", "bilingual_hybrid_rrf", "full_hybrid_rerank"]
 TopicSlug = Literal["tech_ai", "finance_macro", "business", "world"]
 LangCode = Literal["vi", "en"]

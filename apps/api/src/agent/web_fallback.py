@@ -156,7 +156,7 @@ class WebFallbackService:
                 "query": query,
                 "search_depth": "basic",
                 "topic": "news",
-                "days": self.settings.news_retention_days,
+                "days": min(7, self.settings.news_retention_days),
                 "max_results": max_results,
                 "include_answer": False,
                 "include_raw_content": False,
@@ -229,7 +229,9 @@ class WebFallbackService:
         eff_cutoff = (
             ensure_utc(cutoff_dt)
             if cutoff_dt is not None
-            else compute_retention_cutoff(get_utc_now(), settings=self.settings)
+            else compute_retention_cutoff(
+                get_utc_now(), retention_days=min(7, self.settings.news_retention_days)
+            )
         )
         raw_body = ""
         extracted_date: datetime | None = hit.published_at or _extract_url_date(hit.url)
@@ -326,7 +328,9 @@ class WebFallbackService:
         """Search live Web sources bilingually, enforce 7d freshness, sanitize, and rerank."""
         eff_max = max_results or self.settings.agent_web_fallback_max_results
         ref_utc = ensure_utc(reference_time) if reference_time is not None else get_utc_now()
-        cutoff_dt = compute_retention_cutoff(ref_utc, settings=self.settings)
+        cutoff_dt = compute_retention_cutoff(
+            ref_utc, retention_days=min(7, self.settings.news_retention_days)
+        )
 
         queries: list[str] = []
         for q in (query_en.strip(), query_vi.strip()):
