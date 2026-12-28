@@ -71,9 +71,13 @@ class Settings(BaseSettings):
     news_high_value_retention_days: int = Field(30, ge=8, le=30)
     news_important_score_threshold: int = Field(60, ge=1, le=99)
     news_high_value_score_threshold: int = Field(80, ge=2, le=100)
+    news_single_source_important_threshold: int = Field(default=60, ge=50, le=90)
+    news_single_source_high_value_threshold: int = Field(default=80, ge=60, le=99)
     news_archive_max_per_cluster: int = Field(5, ge=2, le=5)
     news_retention_policy_version: str = Field("v1", min_length=1, max_length=40)
     news_retention_trial_mode: bool = True
+    news_retention_shadow_mode: bool = Field(default=False)
+    news_retention_shadow_log_path: str = Field(default="")
     news_retention_delete_enabled: bool = Field(default=False)
     ingest_enforce_freshness: bool | None = Field(default=None)
     ingest_max_response_bytes: int = Field(default=2_097_152, ge=131_072, le=10_485_760)

@@ -2,9 +2,9 @@ name: OmniNews AI CI
 
 on:
   push:
-    branches: [main, develop]
+    branches: [main, develop, "feat/single-source-calibration-v2"]
   pull_request:
-    branches: [main, develop]
+    branches: [main, develop, "feat/**"]
 
 permissions:
   contents: read
@@ -153,6 +153,10 @@ jobs:
       - name: Lint evals package
         working-directory: apps/api
         run: uv run ruff check ../../evals
+
+      - name: Run retention evaluation, replay, and kappa tests
+        working-directory: apps/api
+        run: uv run pytest -q -c pyproject.toml ../../evals/test_evaluate_retention.py
 
       - name: Verify no committed secrets or .env files
         run: |

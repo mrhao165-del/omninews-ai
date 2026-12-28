@@ -125,10 +125,26 @@ async def run_hourly_news_retention() -> dict[str, object]:
     factory = get_session_factory()
     from src.retention.audit import run_scoring
     from src.retention.policy import deletion_allowed
+    from src.retention.shadow import run_shadow_observation_tick
+
+    # Independent shadow-mode hard stop (Spec 10 Section 6.1): NEVER call apply() or delete!
+    if settings.news_retention_shadow_mode:
+        shadow_log = (
+            Path(settings.news_retention_shadow_log_path)
+            if settings.news_retention_shadow_log_path.strip()
+            else None
+        )
+        return await run_shadow_observation_tick(
+            factory,
+            settings,
+            read_only=False,
+            log_path=shadow_log,
+        )
 
     scoring = {}
     if settings.news_importance_scoring_enabled:
         import asyncio
+
         scoring = await asyncio.wait_for(run_scoring(factory, settings), timeout=180)
     if not deletion_allowed(settings):
         async with factory() as session:

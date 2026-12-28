@@ -12,12 +12,15 @@ from src.db.models import ArticleRetentionDecision as Decision
 
 def deletion_allowed(settings: Settings) -> bool:
     return (
-        settings.news_retention_delete_enabled
+        not settings.news_retention_shadow_mode
+        and settings.news_retention_delete_enabled
         and settings.news_intelligent_retention_enabled
         and settings.news_importance_scoring_enabled
         and settings.news_retention_days == 7
         and settings.news_important_retention_days <= settings.news_high_value_retention_days
         and settings.news_important_score_threshold < settings.news_high_value_score_threshold
+        and settings.news_single_source_important_threshold
+        < settings.news_single_source_high_value_threshold
     )
 
 

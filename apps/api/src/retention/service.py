@@ -261,6 +261,22 @@ class NewsRetentionService:
             delete_enabled=deletion_allowed(self.settings),
         )
 
+        # Independent shadow-mode latch (Spec 10 Section 6.1): NEVER delete or drain outbox!
+        if self.settings.news_retention_shadow_mode:
+            err = "SHADOW_MODE_ACTIVE: physical deletion and outbox draining are strictly blocked"
+            report.noop_reason = err
+            if self.settings.news_retention_delete_enabled:
+                report.errors.append(
+                    "SHADOW_MODE_MISCONFIGURED: NEWS_RETENTION_DELETE_ENABLED is true "
+                    "while NEWS_RETENTION_SHADOW_MODE is true"
+                )
+            report.duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
+            logger.warning(
+                "news_retention_apply_blocked_by_shadow_mode",
+                delete_flag=self.settings.news_retention_delete_enabled,
+            )
+            return report
+
         # Hard safety latch (A-T19): zero DB/outbox/Qdrant mutations when flag is off!
         if not self.settings.news_retention_delete_enabled:
             report.noop_reason = "NEWS_RETENTION_DELETE_ENABLED is false"
@@ -342,7 +358,7 @@ class NewsRetentionService:
                 report.outbox_enqueued += len(deleted_ids)
 
                 # PostgreSQL transaction is ALREADY committed; now delete Qdrant chunks!
-                ok, err = await self._delete_qdrant_for_article_ids(
+                ok, q_err = await self._delete_qdrant_for_article_ids(
                     session_factory,
                     qdrant=qdrant,
                     article_ids=deleted_ids,
@@ -350,8 +366,8 @@ class NewsRetentionService:
                 )
                 if ok:
                     report.outbox_completed += len(deleted_ids)
-                elif err:
-                    report.errors.append(err)
+                elif q_err:
+                    report.errors.append(q_err)
                     break
                 if self.settings.news_retention_trial_mode:
                     break
