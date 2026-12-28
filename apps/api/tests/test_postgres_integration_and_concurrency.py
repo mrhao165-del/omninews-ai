@@ -939,12 +939,14 @@ async def test_pg16_pr2_ingestion_lease_concurrency_and_zero_advisory_lock_leak(
     engine = create_async_engine(pg_url, pool_size=10)
     sf = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
 
+    from src.ingestion.schemas import IngestionBatchReport
+
     try:
 
         async def _try_one() -> UUID | None:
             async with sf() as session:
                 res: UUID | None = await lease_mod.try_acquire_ingestion_lease(
-                    session, ttl_seconds=600.0
+                    session, lease_ttl_sec=600
                 )
                 return res
 
@@ -958,7 +960,11 @@ async def test_pg16_pr2_ingestion_lease_concurrency_and_zero_advisory_lock_leak(
 
         # Finalize lease and verify a subsequent caller acquires cleanly
         async with sf() as session:
-            await lease_mod.finalize_ingestion_lease(session, winners[0], status="completed")
+            await lease_mod.finalize_ingestion_lease(
+                session,
+                winners[0],
+                report=IngestionBatchReport(run_id=str(winners[0]), status="completed"),
+            )
 
         next_winner = await _try_one()
         assert next_winner is not None and next_winner != winners[0]
