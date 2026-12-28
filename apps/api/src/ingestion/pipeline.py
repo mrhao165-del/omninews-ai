@@ -10,13 +10,13 @@ import httpx
 import structlog
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchAny
-from sqlalchemy import delete, select
+from sqlalchemy import delete, exists, select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.core.config import Settings, get_settings
-from src.db.models import Article, IngestionRun, Source
+from src.db.models import Article, ArticleEntity, Entity, IngestionRun, Source
 from src.ingestion.extractors import (
     DEFAULT_HEADERS,
     discover_source_candidates,
@@ -533,8 +533,27 @@ class AsyncIngestionPipeline:
         if not orphan_ids:
             return
 
+        candidate_entity_ids = list(
+            (
+                await session.scalars(
+                    select(ArticleEntity.entity_id)
+                    .where(ArticleEntity.article_id.in_(orphan_ids))
+                    .distinct()
+                )
+            ).all()
+        )
+        await session.execute(delete(ArticleEntity).where(ArticleEntity.article_id.in_(orphan_ids)))
         await session.execute(delete(Article).where(Article.id.in_(orphan_ids)))
         await session.flush()
+
+        if candidate_entity_ids:
+            await session.execute(
+                delete(Entity).where(
+                    Entity.id.in_(candidate_entity_ids),
+                    ~exists(select(1).where(ArticleEntity.entity_id == Entity.id)),
+                )
+            )
+            await session.flush()
 
         qdrant = self._qdrant_client
         own_qdrant = False
