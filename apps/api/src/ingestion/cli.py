@@ -14,7 +14,7 @@ import numpy as np
 from qdrant_client import AsyncQdrantClient
 from qdrant_client.models import FieldCondition, Filter, MatchAny, MatchValue
 from sqlalchemy import delete, func, select
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 
 from src.core.config import MONOREPO_ROOT, get_settings
 from src.core.logging import configure_logging, ensure_utf8_stdio
@@ -2461,6 +2461,84 @@ async def cmd_audit_quality(apply: bool = False, session_factory: Any = None) ->
     return summary
 
 
+async def cmd_retention(
+    *,
+    apply: bool = False,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> int:
+    """Preview (--dry-run) or execute (--apply, dev/test only) 7-day rolling news retention."""
+    from urllib.parse import urlparse
+
+    from src.retention.service import NewsRetentionService
+
+    settings = get_settings()
+    factory = session_factory or get_session_factory()
+    service = NewsRetentionService(settings=settings)
+
+    if not apply:
+        async with factory() as session:
+            dry = await service.dry_run(session)
+        print(dry.model_dump_json(indent=2))
+        return 0
+
+    if not settings.news_retention_delete_enabled:
+        print(
+            json.dumps(
+                {
+                    "error": "retention_delete_disabled",
+                    "detail": (
+                        "Refusing retention --apply: NEWS_RETENTION_DELETE_ENABLED is false."
+                    ),
+                },
+                indent=2,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+
+    db_url_low = settings.database_url.lower()
+    host = (urlparse(settings.database_url).hostname or "").lower()
+    is_cloud_db = any(
+        tok in db_url_low or tok in host
+        for tok in ("supabase.com", "supabase.co", "rds.amazonaws.com", "neon.tech")
+    )
+    if settings.app_env == "production" or is_cloud_db:
+        print(
+            json.dumps(
+                {
+                    "error": "retention_cli_apply_blocked_on_production",
+                    "detail": (
+                        "CLI retention --apply is restricted to local dev/test databases. "
+                        "Use the Modal scheduled worker for cloud environments."
+                    ),
+                },
+                indent=2,
+            ),
+            file=sys.stderr,
+        )
+        return 2
+
+    report = await service.apply(factory, max_runtime_sec=240.0)
+    print(report.model_dump_json(indent=2))
+    return 0 if not report.errors else 1
+
+
+async def cmd_retention_audit(
+    *,
+    session_factory: async_sessionmaker[AsyncSession] | None = None,
+) -> int:
+    """Audit PostgreSQL, retention_outbox, and Qdrant consistency for the 7-day policy."""
+    from src.retention.service import NewsRetentionService
+
+    settings = get_settings()
+    factory = session_factory or get_session_factory()
+    service = NewsRetentionService(settings=settings)
+    async with factory() as session:
+        audit_report = await service.audit(session)
+    print(audit_report.model_dump_json(indent=2))
+    return 0 if audit_report.healthy else 1
+
+
 async def cmd_audit_phase2() -> int:
     """Execute the 8-pillar 360-degree Master Forensic & Stress Audit for Phase 2."""
     from src.nlp.master_audit import run_phase2_master_audit
@@ -2513,6 +2591,28 @@ def main() -> int:
         help="Delete invalid/empty/orphan articles from PostgreSQL and Qdrant",
     )
 
+    retention_parser = subparsers.add_parser(
+        "retention",
+        help="Preview (--dry-run) or execute (--apply, dev/test only) 7-day rolling news retention",
+    )
+    ret_group = retention_parser.add_mutually_exclusive_group()
+    ret_group.add_argument(
+        "--dry-run",
+        action="store_true",
+        default=True,
+        help="Preview expired records without deleting anything (default)",
+    )
+    ret_group.add_argument(
+        "--apply",
+        action="store_true",
+        help="Apply retention deletes on dev/test DB when NEWS_RETENTION_DELETE_ENABLED=true",
+    )
+
+    subparsers.add_parser(
+        "retention-audit",
+        help="Audit PostgreSQL, retention_outbox, and Qdrant consistency for 7-day retention",
+    )
+
     subparsers.add_parser("verify-gate1", help="Run full Phase 1 Gate 1 verification suite")
     subparsers.add_parser("verify-p22", help="Run full Phase 2 Step P2.2 ONNX Trio verification")
     subparsers.add_parser("verify-gate2", help="Run full Phase 2 GATE 2 master verification suite")
@@ -2550,6 +2650,10 @@ def main() -> int:
     if args.command == "audit-quality":
         asyncio.run(cmd_audit_quality(apply=bool(args.apply)))
         return 0
+    if args.command == "retention":
+        return asyncio.run(cmd_retention(apply=bool(args.apply)))
+    if args.command == "retention-audit":
+        return asyncio.run(cmd_retention_audit())
     if args.command == "verify-gate1":
         return asyncio.run(cmd_verify_gate1())
     if args.command == "verify-p22":

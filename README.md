@@ -250,6 +250,9 @@ Các biến quan trọng cần kiểm tra trong `.env`:
 | `GEMINI_API_KEY` / `GEMINI_API_KEY_2` / `GROQ_API_KEY` | Trống (điền key của bạn) | Điền ít nhất 1–2 provider | Chuỗi Fallback: `Gemini -> Gemini Key2 -> Groq -> OpenRouter -> Ollama` |
 | `TAVILY_API_KEY` | Tùy chọn | Tùy chọn | Web Fallback ưu tiên Tavily, tự rơi về DuckDuckGo nếu bỏ trống |
 | `INGEST_SECRET` | Trống (dev) | Chuỗi random 32+ bytes | Bắt buộc khớp header `X-Ingest-Secret` (và server-side trên Vercel cho `/api/ingest/trigger`) |
+| `NEWS_RETENTION_DAYS` | `7` | `7` | Cửa sổ lưu trữ tin tức cuộn 7 ngày (168 giờ) dùng chung cho Ingestion, Feed, Retention & RAG |
+| `NEWS_RETENTION_BATCH_SIZE` | `100` | `100` | Kích thước tối đa mỗi lô xóa giao dịch PostgreSQL -> Outbox -> Qdrant |
+| `NEWS_RETENTION_DELETE_ENABLED` | `false` | `false` *(bật sau khi chạy `dry-run`)* | Cờ an toàn mặc định tắt xóa dữ liệu vật lý cho tới khi hoàn tất kiểm tra vận hành |
 | `NEXT_PUBLIC_API_BASE_URL` | `http://127.0.0.1:8000` (dev) / `:7860` (Docker) | URL Modal Backend | URL trình duyệt gọi SSE & REST API |
 | `NEXT_PUBLIC_ENABLE_EVAL_SYSTEM` | `true` | `false` | `false` để gỡ tab `/system` khỏi bản deploy |
 | `ENABLE_WEB_MANUAL_INGEST` | `true` | `true` (kèm `INGEST_SECRET`) | Bật/tắt nút **"Quét tin mới ngay"** trên giao diện Web |
@@ -359,10 +362,11 @@ uv run --project ../../apps/api python -m src.cli publish-bundle --namespace <yo
 
 | Method | Đường dẫn | Xác thực / Rate Limit | Chức năng |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/system/health` | Public (TTL cache) | Telemetry PostgreSQL, Qdrant hybrid indexes, 4 model ONNX & Auto-Ingest |
-| `GET` | `/api/v1/events` | Public (TTL cache) | Danh sách `EventCluster` phân trang, lọc `topic`, `lang_coverage`, `sentiment`, `entity`, `q` |
-| `GET` | `/api/v1/events/{cluster_id}` | Public (TTL cache) | Chi tiết cụm sự kiện song ngữ, timeline bài báo VI vs EN, độ lệch thời gian & sắc thái |
-| `GET` | `/api/v1/analytics/pulse` | Public (TTL cache) | Chỉ số Nhịp đập đa ngữ 24h/7d, chuỗi theo giờ, chủ đề tăng trưởng nhanh & top entities |
+| `GET` | `/api/v1/system/health` | Public (TTL cache 10s) | Telemetry PostgreSQL, Qdrant hybrid indexes, 4 model ONNX & Auto-Ingest |
+| `GET` | `/api/v1/articles` | Public (TTL cache 10s + ISR 15s) | Danh sách bài báo lẻ mặc định 7 ngày (`168h`, `20` bài/trang), lọc `lang`, `topic`, `sentiment`, `entity` (`EXISTS`), `q`, kể cả bài chưa gom cụm |
+| `GET` | `/api/v1/events` | Public (TTL cache 10s + ISR 15s) | Danh sách `EventCluster` trong cửa sổ 7 ngày, lọc `topic`, `lang_coverage`, `sentiment`, `entity`, `q` |
+| `GET` | `/api/v1/events/{cluster_id}` | Public (TTL cache 10s + ISR 15s) | Chi tiết cụm sự kiện song ngữ (chỉ bài trong 7 ngày), timeline VI vs EN, độ lệch thời gian & sắc thái |
+| `GET` | `/api/v1/analytics/pulse` | Public (TTL cache 10s + ISR 15s) | Chỉ số Nhịp đập đa ngữ 6h/24h/7d, chuỗi theo giờ, chủ đề tăng trưởng nhanh & top entities |
 | `POST` | `/api/v1/chat/stream` | `15/minute` | SSE Stream LangGraph Corrective RAG (`agent_step`, `token_delta`, `verification_report`, `done`) |
 | `GET` | `/api/v1/chat/threads/{thread_id}` | Public | Đọc lịch sử hội thoại nhiều lượt từ LangGraph checkpointer |
 | `POST` | `/api/v1/admin/ingest` | Header `X-Ingest-Secret` | Kích hoạt thu thập & làm giàu có giới hạn (`max_per_source`, `max_new_articles`, lock chống chồng lấn `409`) |
@@ -379,8 +383,11 @@ uv run --project ../../apps/api python -m src.cli publish-bundle --namespace <yo
 ### 6.3. Lệnh CLI Vận Hành & Kiểm Định
 
 ```powershell
-# Quản trị & Ingestion (chạy trong apps/api)
+# Quản trị, Ingestion & Retention 7 ngày (chạy trong apps/api)
 uv run python -m src.ingestion.cli bootstrap|ingest|enrich|cluster|audit-quality
+uv run python -m src.ingestion.cli retention --dry-run
+uv run python -m src.ingestion.cli retention --apply   # Chỉ dev/test DB & NEWS_RETENTION_DELETE_ENABLED=true
+uv run python -m src.ingestion.cli retention-audit
 uv run python -m src.ingestion.cli verify-gate1|verify-p22|verify-gate2|audit-phase2|verify-p31|verify-p32|verify-gate3
 
 # Chạy RAGAS Ablation Study & Docker Stress Gate (chạy từ thư mục gốc monorepo)

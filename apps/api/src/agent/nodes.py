@@ -15,6 +15,11 @@ from src.agent.state import GraderDecision, OmniNewsGraphState
 from src.agent.validator import validate_and_sanitize_answer
 from src.agent.web_fallback import WebFallbackService
 from src.core.config import Settings
+from src.core.retention import (
+    compute_retention_cutoff,
+    get_utc_now,
+    parse_iso_utc_or_none,
+)
 from src.prompts.v1 import (
     INTENT_AND_QUERY_SYSTEM_PROMPT_V1,
     POLITE_REFUSAL_NO_EVIDENCE_VI_V1,
@@ -62,7 +67,24 @@ def _resolve_reference_time(state: OmniNewsGraphState) -> datetime:
             return dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)
         except ValueError:
             pass
-    return datetime.now(UTC)
+    return get_utc_now()
+
+
+def _filter_fresh_sources(
+    sources: list[RetrievedSource],
+    *,
+    ref_utc: datetime,
+    retention_days: int,
+) -> list[RetrievedSource]:
+    """Drop expired (> retention_days) sources and re-index citation_id contiguously."""
+    cutoff = compute_retention_cutoff(ref_utc, retention_days=retention_days)
+    kept: list[RetrievedSource] = []
+    for src in sources:
+        pub_dt = parse_iso_utc_or_none(src.published_at)
+        if pub_dt is not None and pub_dt < cutoff:
+            continue
+        kept.append(src)
+    return [src.model_copy(update={"citation_id": idx}) for idx, src in enumerate(kept, start=1)]
 
 
 def _extract_user_question(state: OmniNewsGraphState) -> str:
@@ -344,10 +366,24 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
             except ValueError:
                 pass
         ref_utc = _resolve_reference_time(state)
+        enforce_fresh = (
+            state.get("reference_time_iso") is not None or deps.settings.should_enforce_freshness
+        )
         web_sources = list(state.get("web_fallback_sources") or [])
         existing_local = [
             s for s in (state.get("retrieved_sources") or []) if s.origin == "local_qdrant"
         ]
+        if enforce_fresh:
+            web_sources = _filter_fresh_sources(
+                web_sources,
+                ref_utc=ref_utc,
+                retention_days=deps.settings.news_retention_days,
+            )
+            existing_local = _filter_fresh_sources(
+                existing_local,
+                ref_utc=ref_utc,
+                retention_days=deps.settings.news_retention_days,
+            )
 
         # If returning from insufficient_web fallback with web results, merge cleanly without
         # re-querying local Qdrant on an unchanged QueryPlan.
@@ -413,6 +449,12 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
                 top_n=deps.settings.retrieval_rerank_top_n,
                 max_per_article=deps.settings.retrieval_max_chunks_per_article,
             )
+        if enforce_fresh:
+            sources = _filter_fresh_sources(
+                sources,
+                ref_utc=ref_utc,
+                retention_days=deps.settings.news_retention_days,
+            )
 
         return {
             "retrieved_sources": sources,
@@ -426,6 +468,12 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
         current_loop = int(state.get("loop_count", 0))
         max_loops = deps.settings.agent_max_loops
         sources = list(state.get("retrieved_sources") or [])
+        if state.get("reference_time_iso") is not None or deps.settings.should_enforce_freshness:
+            sources = _filter_fresh_sources(
+                sources,
+                ref_utc=_resolve_reference_time(state),
+                retention_days=deps.settings.news_retention_days,
+            )
         sql_summary = state.get("sql_stats_summary")
         plan = state.get("query_plan")
 
@@ -557,10 +605,12 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
         if verdict == "insufficient_web":
             web_q_vi = (state.get("pending_rewrite_vi") or plan.query_vi).strip() or question
             web_q_en = (state.get("pending_rewrite_en") or plan.query_en).strip() or web_q_vi
+            ref_utc = _resolve_reference_time(state)
             new_web_sources = await deps.web_fallback.search_and_rerank(
                 user_question=question,
                 query_vi=web_q_vi,
                 query_en=web_q_en,
+                reference_time=ref_utc,
             )
             existing_web = list(state.get("web_fallback_sources") or [])
             combined_web = [*existing_web, *new_web_sources]
@@ -628,6 +678,12 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
         t0 = time.perf_counter()
         question = _extract_user_question(state)
         sources = list(state.get("retrieved_sources") or [])
+        if state.get("reference_time_iso") is not None or deps.settings.should_enforce_freshness:
+            sources = _filter_fresh_sources(
+                sources,
+                ref_utc=_resolve_reference_time(state),
+                retention_days=deps.settings.news_retention_days,
+            )
         sql_summary = state.get("sql_stats_summary")
 
         if not sources and not _has_meaningful_sql_data(sql_summary):
@@ -660,6 +716,12 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
         t0 = time.perf_counter()
         draft = str(state.get("draft_answer_vi") or "").strip()
         sources = list(state.get("retrieved_sources") or [])
+        if state.get("reference_time_iso") is not None or deps.settings.should_enforce_freshness:
+            sources = _filter_fresh_sources(
+                sources,
+                ref_utc=_resolve_reference_time(state),
+                retention_days=deps.settings.news_retention_days,
+            )
         sql_summary = state.get("sql_stats_summary")
         plan = state.get("query_plan")
 

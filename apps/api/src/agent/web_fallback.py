@@ -1,6 +1,7 @@
 import asyncio
+import re
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Protocol
 from urllib.parse import urljoin, urlparse
 from uuid import NAMESPACE_URL, uuid5
@@ -18,6 +19,8 @@ from src.core.network_security import (
 from src.core.network_security import (
     is_safe_resolved_public_url as is_safe_resolved_public_url,
 )
+from src.core.retention import compute_retention_cutoff, ensure_utc, get_utc_now
+from src.ingestion.extractors import parse_timestamp_utc
 from src.ingestion.sanitizer import (
     _VI_SPECIFIC_CHARS,
     contains_forbidden_artifacts,
@@ -54,12 +57,26 @@ class WebRerankNLPProtocol(Protocol):
     ) -> list[RerankItem]: ...
 
 
+_URL_YMD_RE = re.compile(r"/(20\d{2})[-/](0[1-9]|1[0-2])[-/](0[1-9]|[12]\d|3[01])(?:/|\b)")
+
+
 @dataclass(frozen=True)
 class _RawWebHit:
     url: str
     title: str
     snippet: str
     domain: str
+    published_at: datetime | None = None
+
+
+def _extract_url_date(url: str) -> datetime | None:
+    m = _URL_YMD_RE.search(url)
+    if not m:
+        return None
+    try:
+        return parse_timestamp_utc(f"{m.group(1)}-{m.group(2)}-{m.group(3)}T00:00:00Z")
+    except ValueError:
+        return None
 
 
 def _normalize_web_url(raw_url: str) -> str:
@@ -96,14 +113,16 @@ def _ddgs_search_sync(query: str, max_results: int) -> list[_RawWebHit]:
     return hits
 
 
-def _trafilatura_extract_sync(html: str) -> str:
+def _trafilatura_extract_sync(html: str) -> tuple[str, datetime | None]:
     extracted = trafilatura.extract(
         html,
         include_comments=False,
         include_tables=False,
         no_fallback=False,
     )
-    return extracted or ""
+    meta = trafilatura.extract_metadata(html)
+    meta_date = parse_timestamp_utc(getattr(meta, "date", None) if meta else None)
+    return (extracted or ""), meta_date
 
 
 class WebFallbackService:
@@ -137,6 +156,7 @@ class WebFallbackService:
                 "query": query,
                 "search_depth": "basic",
                 "topic": "news",
+                "days": self.settings.news_retention_days,
                 "max_results": max_results,
                 "include_answer": False,
                 "include_raw_content": False,
@@ -154,7 +174,16 @@ class WebFallbackService:
             title = str(row.get("title") or "").strip()
             snippet = str(row.get("content") or "").strip()
             host = (urlparse(href).hostname or "web").removeprefix("www.")
-            hits.append(_RawWebHit(url=href, title=title, snippet=snippet, domain=host))
+            pub_dt = parse_timestamp_utc(row.get("published_date"))
+            hits.append(
+                _RawWebHit(
+                    url=href,
+                    title=title,
+                    snippet=snippet,
+                    domain=host,
+                    published_at=pub_dt,
+                )
+            )
         return hits
 
     async def _search_single_query(
@@ -188,12 +217,24 @@ class WebFallbackService:
             return []
 
     async def _fetch_and_sanitize_hit(
-        self, client: httpx.AsyncClient, hit: _RawWebHit
-    ) -> tuple[_RawWebHit, str, str, LangCode] | None:
+        self,
+        client: httpx.AsyncClient,
+        hit: _RawWebHit,
+        *,
+        cutoff_dt: datetime | None = None,
+    ) -> tuple[_RawWebHit, str, str, LangCode, datetime | None] | None:
         allow_nxdomain = self._external_http is not None
         if not await is_safe_resolved_public_url(hit.url, allow_nxdomain=allow_nxdomain):
             return None
+        eff_cutoff = (
+            ensure_utc(cutoff_dt)
+            if cutoff_dt is not None
+            else compute_retention_cutoff(get_utc_now(), settings=self.settings)
+        )
         raw_body = ""
+        extracted_date: datetime | None = hit.published_at or _extract_url_date(hit.url)
+        if extracted_date is not None and ensure_utc(extracted_date) < eff_cutoff:
+            return None
         current_url = hit.url
         try:
             for _ in range(3):
@@ -236,10 +277,17 @@ class WebFallbackService:
                         if buf:
                             enc = resp.encoding or "utf-8"
                             html_text = bytes(buf).decode(enc, errors="replace")
-                            raw_body = await asyncio.to_thread(_trafilatura_extract_sync, html_text)
+                            raw_body, meta_date = await asyncio.to_thread(
+                                _trafilatura_extract_sync, html_text
+                            )
+                            if meta_date is not None:
+                                extracted_date = extracted_date or meta_date
                     break
         except Exception:  # noqa: S110
             raw_body = ""
+
+        if extracted_date is not None and ensure_utc(extracted_date) < eff_cutoff:
+            return None
 
         clean_title = sanitize_untrusted_text(hit.title)
         chosen_raw = raw_body if len(raw_body.strip()) >= 120 else hit.snippet
@@ -262,8 +310,9 @@ class WebFallbackService:
             title=clean_title,
             snippet=hit.snippet,
             domain=hit.domain,
+            published_at=extracted_date,
         )
-        return safe_hit, clean_title, clean_excerpt, lang
+        return safe_hit, clean_title, clean_excerpt, lang, extracted_date
 
     async def search_and_rerank(
         self,
@@ -272,9 +321,13 @@ class WebFallbackService:
         query_vi: str,
         query_en: str,
         max_results: int | None = None,
+        reference_time: datetime | None = None,
     ) -> list[RetrievedSource]:
-        """Search live Web sources bilingually, sanitize untrusted content, and rerank via ONNX."""
+        """Search live Web sources bilingually, enforce 7d freshness, sanitize, and rerank."""
         eff_max = max_results or self.settings.agent_web_fallback_max_results
+        ref_utc = ensure_utc(reference_time) if reference_time is not None else get_utc_now()
+        cutoff_dt = compute_retention_cutoff(ref_utc, settings=self.settings)
+
         queries: list[str] = []
         for q in (query_en.strip(), query_vi.strip()):
             if q and q.lower() not in {x.lower() for x in queries}:
@@ -311,7 +364,7 @@ class WebFallbackService:
                 return []
 
             cleaned_outcomes = await asyncio.gather(
-                *(self._fetch_and_sanitize_hit(client, h) for h in target_hits)
+                *(self._fetch_and_sanitize_hit(client, h, cutoff_dt=cutoff_dt) for h in target_hits)
             )
             valid_items = [item for item in cleaned_outcomes if item is not None]
             if not valid_items:
@@ -319,7 +372,7 @@ class WebFallbackService:
 
             passages = [
                 f"{title}\n{excerpt}"[: self.settings.retrieval_rerank_max_chars]
-                for _, title, excerpt, _ in valid_items
+                for _, title, excerpt, _, _ in valid_items
             ]
             nlp = self._resolve_nlp()
             ranked = await nlp.rerank_async(
@@ -329,7 +382,7 @@ class WebFallbackService:
                 batch_size=4,
                 max_length=self.settings.retrieval_rerank_max_tokens,
             )
-            now_iso = datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+            now_iso = ref_utc.strftime("%Y-%m-%dT%H:%M:%SZ")
 
             sources: list[RetrievedSource] = []
             for r_item in ranked:
@@ -337,7 +390,8 @@ class WebFallbackService:
                     continue
                 if r_item.score < self.settings.retrieval_min_rerank_score:
                     continue
-                hit, title, excerpt, lang = valid_items[r_item.index]
+                hit, title, excerpt, lang, pub_dt = valid_items[r_item.index]
+                pub_iso = ensure_utc(pub_dt).strftime("%Y-%m-%dT%H:%M:%SZ") if pub_dt else now_iso
                 sources.append(
                     RetrievedSource(
                         citation_id=len(sources) + 1,
@@ -349,7 +403,7 @@ class WebFallbackService:
                         source_name=f"Web ({hit.domain})",
                         title=title,
                         url=hit.url,
-                        published_at=now_iso,
+                        published_at=pub_iso,
                         topic="world",
                         sentiment_label="neutral",
                         rerank_score=round(float(r_item.score), 6),

@@ -5,11 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { cn } from "@/lib/utils";
 
 export interface OptimisticFilterPatch {
+  view?: string | null;
   topic?: string | null;
   entity?: string | null;
+  lang?: string | null;
   lang_coverage?: string | null;
   sentiment?: string | null;
   hours?: string | null;
+  q?: string | null;
 }
 
 interface FeedNavigationContextValue {
@@ -26,13 +29,9 @@ const FeedNavigationContext =
 
 export function FeedNavigationProvider({
   currentQueryString,
-  effectiveHours,
-  autoWidenedFrom24h,
   children,
 }: {
   currentQueryString: string;
-  effectiveHours: 6 | 24 | 168;
-  autoWidenedFrom24h: boolean;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -55,11 +54,14 @@ export function FeedNavigationProvider({
       if (options?.resetAll) {
         latestQueryRef.current = "";
         setPendingPatch({
+          view: null,
           topic: null,
           entity: null,
+          lang: null,
           lang_coverage: null,
           sentiment: null,
           hours: null,
+          q: null,
         });
         startTransition(() => {
           router.push(pathname, { scroll: false });
@@ -70,17 +72,6 @@ export function FeedNavigationProvider({
       const next = new URLSearchParams(
         options?.baseQueryString ?? latestQueryRef.current
       );
-
-      // Keep the auto-widened 168h window across subsequent filter clicks so
-      // the server avoids repeating the empty 24h -> 168h double round-trip.
-      if (
-        autoWidenedFrom24h &&
-        effectiveHours === 168 &&
-        !next.has("hours") &&
-        patch.hours === undefined
-      ) {
-        next.set("hours", "168");
-      }
 
       for (const [key, val] of Object.entries(patch)) {
         if (!val || val === "all") {
@@ -103,7 +94,7 @@ export function FeedNavigationProvider({
         router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
       });
     },
-    [autoWidenedFrom24h, effectiveHours, pathname, router]
+    [pathname, router]
   );
 
   const value = React.useMemo<FeedNavigationContextValue>(

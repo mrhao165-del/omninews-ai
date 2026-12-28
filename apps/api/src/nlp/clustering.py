@@ -334,9 +334,7 @@ class EventClusteringService:
                         cluster_core_map[cid].add(nk_s)
 
         active_pool: dict[UUID, _ActiveClusterState] = {}
-        db_cluster_objs: dict[UUID, EventCluster] = {}
         for c in existing_clusters:
-            db_cluster_objs[c.id] = c
             active_pool[c.id] = _ActiveClusterState(
                 id=c.id,
                 canonical_title_vi=c.canonical_title_vi,
@@ -479,51 +477,198 @@ class EventClusteringService:
 
             stats.articles_processed += 1
 
-        # Persist EventClusters FIRST inside SAVEPOINT so FK targets exist before Article UPDATEs
+        # Persist EventClusters FIRST inside SAVEPOINT so FK targets exist before Article UPDATEs.
+        # Lock merged existing clusters in deterministic UUID order (FOR UPDATE on PostgreSQL) and
+        # recompute counters from authoritative Article rows so concurrent retention cleanup (A-T16)
+        # never produces lost updates, deadlocks, or FK errors on deleted clusters.
+        dialect = session.bind.dialect.name if session.bind is not None else "postgresql"
+        final_assignments: list[tuple[Article, UUID]] = []
+
         async with session.begin_nested():
+            merged_existing_cids = sorted(
+                cid for cid, st in active_pool.items() if st.dirty and not st.is_new
+            )
+            locked_existing: dict[UUID, EventCluster] = {}
+            if merged_existing_cids:
+                cl_lock_stmt = (
+                    select(EventCluster)
+                    .where(EventCluster.id.in_(merged_existing_cids))
+                    .order_by(EventCluster.id.asc())
+                    .execution_options(populate_existing=True)
+                )
+                if dialect == "postgresql":
+                    cl_lock_stmt = cl_lock_stmt.with_for_update()
+                for cl_row in (await session.scalars(cl_lock_stmt)).all():
+                    locked_existing[cl_row.id] = cl_row
+
             for cid, st in active_pool.items():
-                if not st.dirty:
+                if not st.dirty or not st.is_new:
                     continue
-                centroid_bytes = encode_embedding_bytes(st.centroid.tolist())
-                if st.is_new:
-                    session.add(
-                        EventCluster(
-                            id=cid,
-                            canonical_title_vi=st.canonical_title_vi,
-                            summary_vi=st.summary_vi,
-                            primary_topic=st.primary_topic,
-                            first_seen_at=st.first_seen_at,
-                            last_updated_at=st.last_updated_at,
-                            vi_article_count=st.vi_article_count,
-                            en_article_count=st.en_article_count,
-                            sentiment_pos_count=st.sentiment_pos_count,
-                            sentiment_neu_count=st.sentiment_neu_count,
-                            sentiment_neg_count=st.sentiment_neg_count,
-                            centroid_embedding=centroid_bytes,
-                        )
+                session.add(
+                    EventCluster(
+                        id=cid,
+                        canonical_title_vi=st.canonical_title_vi,
+                        summary_vi=st.summary_vi,
+                        primary_topic=st.primary_topic,
+                        first_seen_at=st.first_seen_at,
+                        last_updated_at=st.last_updated_at,
+                        vi_article_count=st.vi_article_count,
+                        en_article_count=st.en_article_count,
+                        sentiment_pos_count=st.sentiment_pos_count,
+                        sentiment_neu_count=st.sentiment_neu_count,
+                        sentiment_neg_count=st.sentiment_neg_count,
+                        centroid_embedding=encode_embedding_bytes(st.centroid.tolist()),
                     )
-                else:
-                    row = db_cluster_objs[cid]
-                    row.canonical_title_vi = st.canonical_title_vi
-                    row.summary_vi = st.summary_vi
-                    row.first_seen_at = st.first_seen_at
-                    row.last_updated_at = st.last_updated_at
-                    row.vi_article_count = st.vi_article_count
-                    row.en_article_count = st.en_article_count
-                    row.sentiment_pos_count = st.sentiment_pos_count
-                    row.sentiment_neu_count = st.sentiment_neu_count
-                    row.sentiment_neg_count = st.sentiment_neg_count
-                    row.centroid_embedding = centroid_bytes
+                )
+
+            remapped_deleted: dict[UUID, UUID] = {}
+            deleted_groups: dict[UUID, list[Article]] = {}
+            for art_obj, assigned_cid in assignments:
+                st = active_pool[assigned_cid]
+                if not st.is_new and assigned_cid not in locked_existing:
+                    deleted_groups.setdefault(assigned_cid, []).append(art_obj)
+
+            for old_cid, grp_arts in deleted_groups.items():
+                fresh_cid = uuid4()
+                remapped_deleted[old_cid] = fresh_cid
+                vi_grp = [a for a in grp_arts if a.lang == "vi"]
+                en_grp = [a for a in grp_arts if a.lang == "en"]
+                lead = vi_grp[0] if vi_grp else grp_arts[0]
+                canon_vi = build_vietnamese_cluster_title(
+                    lead.title, lead.lang, art_entity_objs.get(lead.id)
+                )
+                sum_vi = (
+                    lead.lead_excerpt.strip()[:500]
+                    if (lead.lang == "vi" and lead.lead_excerpt)
+                    else None
+                )
+                pub_dts = [
+                    a.published_at.astimezone(UTC)
+                    if a.published_at.tzinfo
+                    else a.published_at.replace(tzinfo=UTC)
+                    for a in grp_arts
+                ]
+                vecs = [
+                    _l2_normalize(decode_embedding_bytes(a.event_embedding))
+                    for a in grp_arts
+                    if a.event_embedding is not None and len(a.event_embedding) == 4096
+                ]
+                centroid_arr = (
+                    _l2_normalize(np.mean(np.stack(vecs, axis=0), axis=0))
+                    if vecs
+                    else active_pool[old_cid].centroid
+                )
+                session.add(
+                    EventCluster(
+                        id=fresh_cid,
+                        canonical_title_vi=canon_vi,
+                        summary_vi=sum_vi,
+                        primary_topic=lead.topic,
+                        first_seen_at=min(pub_dts),
+                        last_updated_at=max(pub_dts),
+                        vi_article_count=len(vi_grp),
+                        en_article_count=len(en_grp),
+                        sentiment_pos_count=sum(
+                            1 for a in grp_arts if a.sentiment_label == "positive"
+                        ),
+                        sentiment_neu_count=sum(
+                            1 for a in grp_arts if a.sentiment_label == "neutral"
+                        ),
+                        sentiment_neg_count=sum(
+                            1 for a in grp_arts if a.sentiment_label == "negative"
+                        ),
+                        centroid_embedding=encode_embedding_bytes(centroid_arr.tolist()),
+                    )
+                )
+                stats.clusters_created += 1
+
             await session.flush()
 
             for art_obj, assigned_cid in assignments:
-                art_obj.cluster_id = assigned_cid
+                target_cid = remapped_deleted.get(assigned_cid, assigned_cid)
+                art_obj.cluster_id = target_cid
+                final_assignments.append((art_obj, target_cid))
+            await session.flush()
+
+            if locked_existing:
+                locked_cids = list(locked_existing.keys())
+                all_cluster_arts = list(
+                    (
+                        await session.scalars(
+                            select(Article)
+                            .where(Article.cluster_id.in_(locked_cids))
+                            .order_by(Article.published_at.asc(), Article.id.asc())
+                        )
+                    ).all()
+                )
+                arts_by_cid: dict[UUID, list[Article]] = {cid: [] for cid in locked_cids}
+                for a_row in all_cluster_arts:
+                    if a_row.cluster_id is not None and a_row.cluster_id in arts_by_cid:
+                        arts_by_cid[a_row.cluster_id].append(a_row)
+
+                for cid, row in locked_existing.items():
+                    members = arts_by_cid.get(cid, [])
+                    st = active_pool[cid]
+                    if not members:
+                        row.canonical_title_vi = st.canonical_title_vi
+                        row.summary_vi = st.summary_vi
+                        row.first_seen_at = st.first_seen_at
+                        row.last_updated_at = st.last_updated_at
+                        row.vi_article_count = st.vi_article_count
+                        row.en_article_count = st.en_article_count
+                        row.sentiment_pos_count = st.sentiment_pos_count
+                        row.sentiment_neu_count = st.sentiment_neu_count
+                        row.sentiment_neg_count = st.sentiment_neg_count
+                        row.centroid_embedding = encode_embedding_bytes(st.centroid.tolist())
+                        continue
+
+                    vi_m = [a for a in members if a.lang == "vi"]
+                    en_m = [a for a in members if a.lang == "en"]
+                    row.vi_article_count = len(vi_m)
+                    row.en_article_count = len(en_m)
+                    row.sentiment_pos_count = sum(
+                        1 for a in members if a.sentiment_label == "positive"
+                    )
+                    row.sentiment_neu_count = sum(
+                        1 for a in members if a.sentiment_label == "neutral"
+                    )
+                    row.sentiment_neg_count = sum(
+                        1 for a in members if a.sentiment_label == "negative"
+                    )
+                    pub_dts = [
+                        a.published_at.astimezone(UTC)
+                        if a.published_at.tzinfo
+                        else a.published_at.replace(tzinfo=UTC)
+                        for a in members
+                    ]
+                    row.first_seen_at = min(pub_dts)
+                    row.last_updated_at = max(pub_dts)
+                    if vi_m:
+                        lead_vi = vi_m[0]
+                        row.canonical_title_vi = build_vietnamese_cluster_title(lead_vi.title, "vi")
+                        if lead_vi.lead_excerpt:
+                            row.summary_vi = lead_vi.lead_excerpt.strip()[:500]
+                    else:
+                        row.canonical_title_vi = st.canonical_title_vi
+                        row.summary_vi = st.summary_vi
+
+                    vecs = [
+                        _l2_normalize(decode_embedding_bytes(a.event_embedding))
+                        for a in members
+                        if a.event_embedding is not None and len(a.event_embedding) == 4096
+                    ]
+                    if vecs:
+                        mean_c = _l2_normalize(np.mean(np.stack(vecs, axis=0), axis=0))
+                        row.centroid_embedding = encode_embedding_bytes(mean_c.tolist())
+                    else:
+                        row.centroid_embedding = encode_embedding_bytes(st.centroid.tolist())
+
             await session.flush()
 
         await session.commit()
 
         # Synchronize cluster_id payload onto all corresponding Qdrant chunk points
-        if not skip_qdrant and assignments:
+        if not skip_qdrant and final_assignments:
             own_qdrant = False
             qdrant: AsyncQdrantClient
             if self._external_qdrant is not None:
@@ -541,7 +686,7 @@ class EventClusteringService:
                 await ensure_qdrant_collection(qdrant, self.settings.qdrant_collection)
                 # Group articles by assigned cluster_id to minimize Qdrant set_payload round-trips!
                 by_cluster: dict[str, list[str]] = {}
-                for art_obj, assigned_cid in assignments:
+                for art_obj, assigned_cid in final_assignments:
                     by_cluster.setdefault(str(assigned_cid), []).append(str(art_obj.id))
 
                 cluster_groups = list(by_cluster.items())

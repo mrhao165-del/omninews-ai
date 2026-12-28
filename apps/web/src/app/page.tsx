@@ -11,6 +11,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { CrossLingualPulseWidget } from "@/components/analytics/cross-lingual-pulse-widget";
+import { ArticleList } from "@/components/feed/article-list";
 import { EventClusterCard } from "@/components/feed/event-cluster-card";
 import {
   FeedNavigationProvider,
@@ -18,14 +19,23 @@ import {
 } from "@/components/feed/feed-navigation-context";
 import { StickyFilterBar } from "@/components/feed/sticky-filter-bar";
 import { RetryRouteButton } from "@/components/shared/retry-route-button";
-import { getEventsList, getPulseAnalytics } from "@/lib/api-client";
+import {
+  getArticlesList,
+  getEventsList,
+  getPulseAnalytics,
+} from "@/lib/api-client";
 import { formatNumberVi } from "@/lib/formatters";
 import {
+  FeedViewModeSchema,
+  LangCodeSchema,
   LangCoverageSchema,
   SentimentLabelSchema,
   TopicSlugSchema,
+  type ArticleListResponse,
   type EventClusterSummary,
   type EventListResponse,
+  type FeedViewMode,
+  type LangCode,
   type LangCoverage,
   type PulseAnalyticsResponse,
   type SentimentLabel,
@@ -41,9 +51,7 @@ function firstParam(val: string | string[] | undefined): string | undefined {
 
 function buildPageHref(
   rawSearch: Record<string, string | string[] | undefined>,
-  targetPage: number,
-  effectiveHours: 6 | 24 | 168,
-  autoWidenedFrom24h: boolean
+  targetPage: number
 ): string {
   const qs = new URLSearchParams();
   for (const [k, v] of Object.entries(rawSearch)) {
@@ -51,9 +59,6 @@ function buildPageHref(
     if (first && k !== "page") {
       qs.set(k, first);
     }
-  }
-  if (autoWidenedFrom24h && effectiveHours === 168 && !qs.has("hours")) {
-    qs.set("hours", "168");
   }
   qs.set("page", String(targetPage));
   return `/?${qs.toString()}`;
@@ -78,22 +83,18 @@ function EventFeedContent({
   events,
   eventsError,
   rawSearch,
-  effectiveHours,
-  autoWidenedFrom24h,
   showLeadStory,
 }: {
   events: EventListResponse | null;
   eventsError: string | null;
   rawSearch: Record<string, string | string[] | undefined>;
-  effectiveHours: 6 | 24 | 168;
-  autoWidenedFrom24h: boolean;
   showLeadStory: boolean;
 }) {
   if (eventsError || !events) {
     return (
       <Alert variant="destructive">
         <AlertTriangle aria-hidden="true" />
-        <AlertTitle>Không thể tải danh sách tin tức</AlertTitle>
+        <AlertTitle>Không thể tải danh sách sự kiện</AlertTitle>
         <AlertDescription className="flex flex-wrap items-center justify-between gap-3">
           <span>
             {eventsError ?? "Không thể kết nối máy chủ dữ liệu."} Vui lòng kiểm
@@ -120,8 +121,8 @@ function EventFeedContent({
         </EmptyHeader>
         <EmptyContent>
           <Button variant="outline" className="max-lg:min-h-10" asChild>
-            <Link href="/" prefetch={false}>
-              Xem toàn bộ tin tức
+            <Link href="/?view=events" prefetch={false}>
+              Xem toàn bộ sự kiện 7 ngày
             </Link>
           </Button>
         </EmptyContent>
@@ -182,12 +183,7 @@ function EventFeedContent({
                 asChild
               >
                 <Link
-                  href={buildPageHref(
-                    rawSearch,
-                    events.page - 1,
-                    effectiveHours,
-                    autoWidenedFrom24h
-                  )}
+                  href={buildPageHref(rawSearch, events.page - 1)}
                   prefetch={false}
                 >
                   <ChevronLeft data-icon="inline-start" aria-hidden="true" />
@@ -204,12 +200,7 @@ function EventFeedContent({
                 asChild
               >
                 <Link
-                  href={buildPageHref(
-                    rawSearch,
-                    events.page + 1,
-                    effectiveHours,
-                    autoWidenedFrom24h
-                  )}
+                  href={buildPageHref(rawSearch, events.page + 1)}
                   prefetch={false}
                 >
                   Trang tiếp theo
@@ -231,16 +222,32 @@ export default async function BilingualPulseFeedPage({
 }) {
   const resolvedSearch = await searchParams;
 
-  const topicParsed = TopicSlugSchema.safeParse(firstParam(resolvedSearch.topic));
-  const topic: TopicSlug | undefined = topicParsed.success
-    ? topicParsed.data
-    : undefined;
+  const rawView = firstParam(resolvedSearch.view);
+  const viewParsed = FeedViewModeSchema.safeParse(rawView);
 
   const rawCov = firstParam(resolvedSearch.lang_coverage);
   const covParsed = LangCoverageSchema.safeParse(rawCov);
   const langCoverage: LangCoverage | "all" = covParsed.success
     ? covParsed.data
     : "all";
+
+  // Legacy URL compatibility: links with event-only lang_coverage (and no view param) open events view
+  const activeView: FeedViewMode = viewParsed.success
+    ? viewParsed.data
+    : covParsed.success
+      ? "events"
+      : "articles";
+
+  const rawLang = firstParam(resolvedSearch.lang);
+  const langParsed = LangCodeSchema.safeParse(rawLang);
+  const langFilter: LangCode | undefined = langParsed.success
+    ? langParsed.data
+    : undefined;
+
+  const topicParsed = TopicSlugSchema.safeParse(firstParam(resolvedSearch.topic));
+  const topic: TopicSlug | undefined = topicParsed.success
+    ? topicParsed.data
+    : undefined;
 
   const sentParsed = SentimentLabelSchema.safeParse(
     firstParam(resolvedSearch.sentiment)
@@ -256,15 +263,12 @@ export default async function BilingualPulseFeedPage({
   const parsedExplicitHours = explicitHoursStr
     ? Number.parseInt(explicitHoursStr, 10)
     : Number.NaN;
-  const hasExplicitHours =
+  const effectiveHours: 6 | 24 | 168 =
     parsedExplicitHours === 6 ||
     parsedExplicitHours === 24 ||
-    parsedExplicitHours === 168;
-
-  let effectiveHours: 6 | 24 | 168 = hasExplicitHours
-    ? parsedExplicitHours
-    : 24;
-  let autoWidenedFrom24h = false;
+    parsedExplicitHours === 168
+      ? parsedExplicitHours
+      : 168;
 
   const rawPage = Number.parseInt(firstParam(resolvedSearch.page) ?? "1", 10);
   const page = Number.isFinite(rawPage) && rawPage >= 1 ? rawPage : 1;
@@ -278,49 +282,46 @@ export default async function BilingualPulseFeedPage({
 
   let pulse: PulseAnalyticsResponse | null = null;
   let pulseError: string | null = null;
+  let articles: ArticleListResponse | null = null;
+  let articlesError: string | null = null;
   let events: EventListResponse | null = null;
   let eventsError: string | null = null;
 
-  const [pulseSettled, eventsSettled] = await Promise.allSettled([
-    getPulseAnalytics({ hours: effectiveHours, topic, entity }),
-    getEventsList({
-      page,
-      page_size: 6,
-      topic,
-      lang_coverage: langCoverage,
-      sentiment,
-      entity,
-      hours: effectiveHours,
-      q: q || undefined,
-    }),
-  ]);
+  if (activeView === "articles") {
+    const [pulseSettled, articlesSettled] = await Promise.allSettled([
+      getPulseAnalytics({ hours: effectiveHours, topic, entity }),
+      getArticlesList({
+        page,
+        page_size: 20,
+        hours: effectiveHours,
+        lang: langFilter,
+        topic,
+        sentiment,
+        entity,
+        q: q || undefined,
+      }),
+    ]);
 
-  if (pulseSettled.status === "fulfilled") {
-    pulse = pulseSettled.value;
+    if (pulseSettled.status === "fulfilled") {
+      pulse = pulseSettled.value;
+    } else {
+      pulseError =
+        pulseSettled.reason instanceof Error
+          ? pulseSettled.reason.message
+          : "Không thể tải số liệu tổng quan.";
+    }
+
+    if (articlesSettled.status === "fulfilled") {
+      articles = articlesSettled.value;
+    } else {
+      articlesError =
+        articlesSettled.reason instanceof Error
+          ? articlesSettled.reason.message
+          : "Không thể tải danh sách bài báo.";
+    }
   } else {
-    pulseError =
-      pulseSettled.reason instanceof Error
-        ? pulseSettled.reason.message
-        : "Không thể tải số liệu tổng quan.";
-  }
-
-  if (eventsSettled.status === "fulfilled") {
-    events = eventsSettled.value;
-  } else {
-    eventsError =
-      eventsSettled.reason instanceof Error
-        ? eventsSettled.reason.message
-        : "Không thể tải danh sách tin tức.";
-  }
-
-  if (
-    !hasExplicitHours &&
-    pulse &&
-    pulse.total_articles === 0 &&
-    (!events || events.items.length === 0)
-  ) {
-    const [widenedPulseRes, widenedEventsRes] = await Promise.allSettled([
-      getPulseAnalytics({ hours: 168, topic, entity }),
+    const [pulseSettled, eventsSettled] = await Promise.allSettled([
+      getPulseAnalytics({ hours: effectiveHours, topic, entity }),
       getEventsList({
         page,
         page_size: 6,
@@ -328,22 +329,27 @@ export default async function BilingualPulseFeedPage({
         lang_coverage: langCoverage,
         sentiment,
         entity,
-        hours: 168,
+        hours: effectiveHours,
         q: q || undefined,
       }),
     ]);
 
-    if (
-      widenedPulseRes.status === "fulfilled" &&
-      widenedPulseRes.value.total_articles > 0
-    ) {
-      pulse = widenedPulseRes.value;
-      effectiveHours = 168;
-      autoWidenedFrom24h = true;
-      if (widenedEventsRes.status === "fulfilled") {
-        events = widenedEventsRes.value;
-        eventsError = null;
-      }
+    if (pulseSettled.status === "fulfilled") {
+      pulse = pulseSettled.value;
+    } else {
+      pulseError =
+        pulseSettled.reason instanceof Error
+          ? pulseSettled.reason.message
+          : "Không thể tải số liệu tổng quan.";
+    }
+
+    if (eventsSettled.status === "fulfilled") {
+      events = eventsSettled.value;
+    } else {
+      eventsError =
+        eventsSettled.reason instanceof Error
+          ? eventsSettled.reason.message
+          : "Không thể tải danh sách sự kiện.";
     }
   }
 
@@ -362,7 +368,8 @@ export default async function BilingualPulseFeedPage({
       }
     : null;
 
-  const isDefaultFirstPage =
+  const isDefaultFirstEventPage =
+    activeView === "events" &&
     page === 1 &&
     !topic &&
     !entity &&
@@ -372,11 +379,7 @@ export default async function BilingualPulseFeedPage({
 
   return (
     <div className="container-editorial flex flex-col gap-6 py-6 lg:py-8">
-      <FeedNavigationProvider
-        currentQueryString={currentQueryString}
-        effectiveHours={effectiveHours}
-        autoWidenedFrom24h={autoWidenedFrom24h}
-      >
+      <FeedNavigationProvider currentQueryString={currentQueryString}>
         <StickyFilterBar
           heading={
             <div className="flex flex-col gap-1">
@@ -384,18 +387,19 @@ export default async function BilingualPulseFeedPage({
                 Tin tức Việt Nam &amp; Quốc tế
               </h1>
               <p className="text-[13.5px] leading-[1.6] text-muted-foreground">
-                Tổng hợp sự kiện nổi bật và đối chiếu góc nhìn giữa báo chí
-                trong nước với quốc tế.
+                Toàn bộ tin tức trong 7 ngày gần nhất và đối chiếu sự kiện giữa
+                báo chí trong nước với quốc tế.
               </p>
             </div>
           }
           initial={{
+            view: activeView,
             topic,
+            lang: langFilter ?? "all",
             lang_coverage: langCoverage,
             sentiment,
             entity,
             hours: String(effectiveHours),
-            hasExplicitHours,
             q,
             queryString: currentQueryString,
           }}
@@ -406,7 +410,6 @@ export default async function BilingualPulseFeedPage({
             <CrossLingualPulseWidget
               pulse={pulseSummary}
               activeEntity={entity}
-              autoWidenedFrom24h={autoWidenedFrom24h}
               layout="collapsible"
             />
           </div>
@@ -415,14 +418,22 @@ export default async function BilingualPulseFeedPage({
         <div className="grid grid-cols-1 items-start gap-8 lg:grid-cols-12">
           <div className="min-w-0 lg:col-span-8">
             <FeedTransitionContainer>
-              <EventFeedContent
-                events={events}
-                eventsError={eventsError}
-                rawSearch={resolvedSearch}
-                effectiveHours={effectiveHours}
-                autoWidenedFrom24h={autoWidenedFrom24h}
-                showLeadStory={isDefaultFirstPage}
-              />
+              {activeView === "articles" ? (
+                <ArticleList
+                  articles={articles}
+                  error={articlesError}
+                  buildPageHref={(targetPage) =>
+                    buildPageHref(resolvedSearch, targetPage)
+                  }
+                />
+              ) : (
+                <EventFeedContent
+                  events={events}
+                  eventsError={eventsError}
+                  rawSearch={resolvedSearch}
+                  showLeadStory={isDefaultFirstEventPage}
+                />
+              )}
             </FeedTransitionContainer>
           </div>
 
@@ -434,7 +445,6 @@ export default async function BilingualPulseFeedPage({
               <CrossLingualPulseWidget
                 pulse={pulseSummary}
                 activeEntity={entity}
-                autoWidenedFrom24h={autoWidenedFrom24h}
                 layout="rail"
               />
             ) : (

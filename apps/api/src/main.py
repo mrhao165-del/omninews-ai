@@ -26,6 +26,7 @@ from src.api.v1 import build_api_v1_router
 from src.core.config import Settings, get_settings
 from src.core.logging import configure_logging
 from src.core.read_cache import get_read_cache
+from src.core.retention import READ_CACHE_TTL_SEC
 from src.core.telemetry import get_process_rss_mb
 from src.db.models import Article, EventCluster, IngestionRun, Source
 from src.db.session import get_db_session
@@ -329,5 +330,5 @@ async def system_health(
         uptime_seconds=uptime_sec,
     )
     if use_cache and overall_status == "ok":
-        get_read_cache().set("system_health:v1", health_resp, ttl_sec=15.0)
+        get_read_cache().set("system_health:v1", health_resp, ttl_sec=READ_CACHE_TTL_SEC)
     return health_resp

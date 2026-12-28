@@ -43,6 +43,11 @@ export default defineConfig({
             url: "http://127.0.0.1:3000",
             reuseExistingServer: true,
             timeout: 60_000,
+            env: {
+              ...process.env,
+              ENABLE_WEB_MANUAL_INGEST: "true",
+              INGEST_SECRET: "playwright-e2e-mock-secret-9f8e7d6c",
+            },
           },
         ],
       }

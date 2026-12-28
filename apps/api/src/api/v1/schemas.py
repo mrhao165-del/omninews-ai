@@ -171,6 +171,31 @@ class EventListResponse(BaseModel):
     has_next: bool
 
 
+class ArticleFeedItem(BaseModel):
+    """Individual article card payload for the 7-day rolling feed GET /api/v1/articles."""
+
+    id: UUID
+    title: str
+    lead_excerpt: str | None = None
+    canonical_url: str
+    source_name: str
+    lang: LangCode
+    published_at: str
+    topic: str
+    sentiment_label: SentimentLabel
+    cluster_id: UUID | None = None
+
+
+class ArticleListResponse(BaseModel):
+    """Paginated response for GET /api/v1/articles."""
+
+    items: list[ArticleFeedItem] = Field(default_factory=list)
+    total: int
+    page: int
+    page_size: int
+    has_next: bool
+
+
 class EventArticleItem(BaseModel):
     """Article timeline entry inside GET /api/v1/events/{cluster_id}."""
 
