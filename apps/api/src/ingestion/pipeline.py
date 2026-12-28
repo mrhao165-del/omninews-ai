@@ -111,6 +111,7 @@ class AsyncIngestionPipeline:
         self,
         session: AsyncSession,
         *,
+        run_id: UUID | None = None,
         max_per_source: int = 25,
         max_new_articles: int | None = None,
         target_vi: int | None = None,
@@ -122,7 +123,7 @@ class AsyncIngestionPipeline:
         http_client: httpx.AsyncClient | None = None,
     ) -> IngestionBatchReport:
         """Discover, pre-deduplicate, fetch, sanitize, and persist articles."""
-        run_id = uuid4()
+        eff_run_id = run_id or uuid4()
         started_at = datetime.now(UTC)
         t0 = time.perf_counter()
 
@@ -135,7 +136,7 @@ class AsyncIngestionPipeline:
         )
 
         report = IngestionBatchReport(
-            run_id=str(run_id),
+            run_id=str(eff_run_id),
             status="completed",
         )
 
@@ -294,23 +295,39 @@ class AsyncIngestionPipeline:
         if report.rejection_reasons:
             persisted_error_details["_rejection_reasons"] = dict(report.rejection_reasons)
 
-        run_row = IngestionRun(
-            id=run_id,
-            started_at=started_at,
-            finished_at=datetime.now(UTC),
-            status=report.status,
-            sources_attempted=report.sources_attempted,
-            sources_succeeded=report.sources_succeeded,
-            candidates_discovered=report.candidates_discovered,
-            candidates_fetched=report.candidates_fetched,
-            articles_inserted=report.articles_inserted,
-            duplicates_skipped=report.duplicates_skipped,
-            extraction_failures=report.extraction_failures,
-            rejected_short_or_invalid=report.rejected_short_or_invalid,
-            duration_ms=report.duration_seconds * 1000.0,
-            error_details=persisted_error_details,
-        )
-        session.add(run_row)
+        finished_at = datetime.now(UTC)
+        existing_run = await session.get(IngestionRun, eff_run_id)
+        if existing_run is not None:
+            existing_run.finished_at = finished_at
+            existing_run.status = report.status
+            existing_run.sources_attempted = report.sources_attempted
+            existing_run.sources_succeeded = report.sources_succeeded
+            existing_run.candidates_discovered = report.candidates_discovered
+            existing_run.candidates_fetched = report.candidates_fetched
+            existing_run.articles_inserted = report.articles_inserted
+            existing_run.duplicates_skipped = report.duplicates_skipped
+            existing_run.extraction_failures = report.extraction_failures
+            existing_run.rejected_short_or_invalid = report.rejected_short_or_invalid
+            existing_run.duration_ms = report.duration_seconds * 1000.0
+            existing_run.error_details = persisted_error_details
+        else:
+            run_row = IngestionRun(
+                id=eff_run_id,
+                started_at=started_at,
+                finished_at=finished_at,
+                status=report.status,
+                sources_attempted=report.sources_attempted,
+                sources_succeeded=report.sources_succeeded,
+                candidates_discovered=report.candidates_discovered,
+                candidates_fetched=report.candidates_fetched,
+                articles_inserted=report.articles_inserted,
+                duplicates_skipped=report.duplicates_skipped,
+                extraction_failures=report.extraction_failures,
+                rejected_short_or_invalid=report.rejected_short_or_invalid,
+                duration_ms=report.duration_seconds * 1000.0,
+                error_details=persisted_error_details,
+            )
+            session.add(run_row)
         await session.commit()
         return report
 
