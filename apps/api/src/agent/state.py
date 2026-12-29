@@ -5,7 +5,13 @@ from langchain_core.messages import AnyMessage, HumanMessage
 from langgraph.graph.message import add_messages
 from pydantic import BaseModel, Field
 
-from src.retrieval.schemas import QueryPlan, RetrievalMode, RetrievalTelemetry, RetrievedSource
+from src.retrieval.schemas import (
+    QueryPlan,
+    RetrievalMode,
+    RetrievalTelemetry,
+    RetrievedSource,
+    SearchScopeDays,
+)
 
 GraderVerdict = Literal["sufficient", "insufficient_rewrite", "insufficient_web"]
 
@@ -58,6 +64,7 @@ class OmniNewsGraphState(TypedDict, total=False):
     synthesis_ttft_ms: float | None
     llm_provider_used: str
     retrieval_mode: RetrievalMode
+    search_scope_days: SearchScopeDays
     enable_corrective_loop: bool
     forced_cluster_id: str | None
     web_fallback_used: bool
@@ -68,6 +75,7 @@ class OmniNewsGraphState(TypedDict, total=False):
 def build_turn_input(
     user_question: str,
     *,
+    search_scope_days: SearchScopeDays = 7,
     retrieval_mode: RetrievalMode = "full_hybrid_rerank",
     enable_corrective_loop: bool = True,
     forced_cluster_id: str | None = None,
@@ -104,6 +112,7 @@ def build_turn_input(
         retrieval_telemetry=None,
         synthesis_ttft_ms=None,
         llm_provider_used="none",
+        search_scope_days=search_scope_days,
         retrieval_mode=retrieval_mode,
         enable_corrective_loop=enable_corrective_loop,
         forced_cluster_id=forced_cluster_id,

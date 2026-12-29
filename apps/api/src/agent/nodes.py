@@ -16,9 +16,7 @@ from src.agent.validator import validate_and_sanitize_answer
 from src.agent.web_fallback import WebFallbackService
 from src.core.config import Settings
 from src.core.retention import (
-    compute_retention_cutoff,
     get_utc_now,
-    parse_iso_utc_or_none,
 )
 from src.prompts.v1 import (
     INTENT_AND_QUERY_SYSTEM_PROMPT_V1,
@@ -30,6 +28,7 @@ from src.prompts.v1 import (
     build_intent_human_prompt_v1,
     build_synthesizer_human_prompt_v1,
 )
+from src.retrieval.archive import verified_sources
 from src.retrieval.context_formatter import format_untrusted_context_xml
 from src.retrieval.hybrid_retriever import HybridNewsRetriever
 from src.retrieval.schemas import (
@@ -68,23 +67,6 @@ def _resolve_reference_time(state: OmniNewsGraphState) -> datetime:
         except ValueError:
             pass
     return get_utc_now()
-
-
-def _filter_fresh_sources(
-    sources: list[RetrievedSource],
-    *,
-    ref_utc: datetime,
-    retention_days: int,
-) -> list[RetrievedSource]:
-    """Drop expired (> retention_days) sources and re-index citation_id contiguously."""
-    cutoff = compute_retention_cutoff(ref_utc, retention_days=retention_days)
-    kept: list[RetrievedSource] = []
-    for src in sources:
-        pub_dt = parse_iso_utc_or_none(src.published_at)
-        if pub_dt is not None and pub_dt < cutoff:
-            continue
-        kept.append(src)
-    return [src.model_copy(update={"citation_id": idx}) for idx, src in enumerate(kept, start=1)]
 
 
 def _extract_user_question(state: OmniNewsGraphState) -> str:
@@ -246,6 +228,25 @@ def _looks_like_explicit_oos_request(text: str) -> bool:
 def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
     """Instantiate the 6 LangGraph nodes plus PoliteRefusalNode bound to dependencies."""
 
+    async def current_sources(
+        state: OmniNewsGraphState, sources: list[RetrievedSource]
+    ) -> list[RetrievedSource]:
+        scope = state.get("search_scope_days", 7)
+        if not (
+            state.get("reference_time_iso") or deps.settings.should_enforce_freshness or scope != 7
+        ):
+            return sources
+        kept = await verified_sources(
+            sources,
+            settings=deps.settings,
+            now=_resolve_reference_time(state),
+            scope=scope,
+            session_factory=deps.session_factory,
+        )
+        return [
+            src.model_copy(update={"citation_id": idx}) for idx, src in enumerate(kept, start=1)
+        ]
+
     async def intent_and_bilingual_query(state: OmniNewsGraphState) -> dict[str, Any]:
         t0 = time.perf_counter()
         question = _extract_user_question(state)
@@ -308,6 +309,7 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
                     current_utc_iso=ref_utc.strftime("%Y-%m-%dT%H:%M:%SZ"),
                     current_vn_iso=ref_vn.strftime("%Y-%m-%dT%H:%M:%S+07:00"),
                     history_lines=history_lines,
+                    search_scope_days=state.get("search_scope_days", 7),
                 )
             ),
         ]
@@ -366,28 +368,16 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
             except ValueError:
                 pass
         ref_utc = _resolve_reference_time(state)
-        enforce_fresh = (
-            state.get("reference_time_iso") is not None or deps.settings.should_enforce_freshness
-        )
         web_sources = list(state.get("web_fallback_sources") or [])
         existing_local = [
             s for s in (state.get("retrieved_sources") or []) if s.origin == "local_qdrant"
         ]
-        if enforce_fresh:
-            web_sources = _filter_fresh_sources(
-                web_sources,
-                ref_utc=ref_utc,
-                retention_days=deps.settings.news_retention_days,
-            )
-            existing_local = _filter_fresh_sources(
-                existing_local,
-                ref_utc=ref_utc,
-                retention_days=deps.settings.news_retention_days,
-            )
+        web_sources = await current_sources(state, web_sources)
 
         # If returning from insufficient_web fallback with web results, merge cleanly without
         # re-querying local Qdrant on an unchanged QueryPlan.
         if state.get("grader_verdict") == "insufficient_web" and state.get("web_fallback_used"):
+            existing_local = await current_sources(state, existing_local)
             merged = _merge_local_and_web_sources(
                 existing_local,
                 web_sources,
@@ -431,6 +421,7 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
             user_question=question,
             plan=plan,
             mode=mode,
+            search_scope_days=state.get("search_scope_days", 7),
             reference_time=ref_utc,
         )
         if (plan.needs_sql_stats or plan.intent == "trend_analytics") and (
@@ -449,12 +440,7 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
                 top_n=deps.settings.retrieval_rerank_top_n,
                 max_per_article=deps.settings.retrieval_max_chunks_per_article,
             )
-        if enforce_fresh:
-            sources = _filter_fresh_sources(
-                sources,
-                ref_utc=ref_utc,
-                retention_days=deps.settings.news_retention_days,
-            )
+        sources = await current_sources(state, sources)
 
         return {
             "retrieved_sources": sources,
@@ -467,13 +453,7 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
         t0 = time.perf_counter()
         current_loop = int(state.get("loop_count", 0))
         max_loops = deps.settings.agent_max_loops
-        sources = list(state.get("retrieved_sources") or [])
-        if state.get("reference_time_iso") is not None or deps.settings.should_enforce_freshness:
-            sources = _filter_fresh_sources(
-                sources,
-                ref_utc=_resolve_reference_time(state),
-                retention_days=deps.settings.news_retention_days,
-            )
+        sources = await current_sources(state, list(state.get("retrieved_sources") or []))
         sql_summary = state.get("sql_stats_summary")
         plan = state.get("query_plan")
 
@@ -639,7 +619,12 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
         no_local_hits = len(state.get("retrieved_sources") or []) == 0
         relaxed_filters = plan.filters.model_copy(
             update={
-                "time_window_hours": None,
+                "time_window_hours": (
+                    plan.filters.time_window_hours
+                    if state.get("search_scope_days", 7) > 7
+                    and "time_window_hours" in plan.filters.model_fields_set
+                    else None
+                ),
                 "topics": [],
                 "sentiment_filter": None,
                 "langs": [],
@@ -677,17 +662,14 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
     async def vietnamese_synthesizer(state: OmniNewsGraphState) -> dict[str, Any]:
         t0 = time.perf_counter()
         question = _extract_user_question(state)
-        sources = list(state.get("retrieved_sources") or [])
-        if state.get("reference_time_iso") is not None or deps.settings.should_enforce_freshness:
-            sources = _filter_fresh_sources(
-                sources,
-                ref_utc=_resolve_reference_time(state),
-                retention_days=deps.settings.news_retention_days,
-            )
+        original = list(state.get("retrieved_sources") or [])
+        sources = await current_sources(state, original)
+        changes = {"retrieved_sources": sources} if sources != original else {}
         sql_summary = state.get("sql_stats_summary")
 
         if not sources and not _has_meaningful_sql_data(sql_summary):
             return {
+                **changes,
                 "draft_answer_vi": POLITE_REFUSAL_NO_EVIDENCE_VI_V1,
                 "step_timings_ms": _merged_timings(state, "VietnameseSynthesizer", t0),
             }
@@ -701,11 +683,14 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
                     context_xml=context_xml,
                     sql_stats_summary=sql_summary,
                     max_citation_id=len(sources),
+                    current_utc_iso=_resolve_reference_time(state).isoformat(),
+                    search_scope_days=state.get("search_scope_days", 7),
                 )
             ),
         ]
         stream_res = await deps.llm_router.astream_text(msgs, role="synth")
         return {
+            **changes,
             "draft_answer_vi": stream_res.text,
             "synthesis_ttft_ms": stream_res.ttft_ms,
             "llm_provider_used": stream_res.provider_used,
@@ -715,13 +700,9 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
     async def citation_and_language_validator(state: OmniNewsGraphState) -> dict[str, Any]:
         t0 = time.perf_counter()
         draft = str(state.get("draft_answer_vi") or "").strip()
-        sources = list(state.get("retrieved_sources") or [])
-        if state.get("reference_time_iso") is not None or deps.settings.should_enforce_freshness:
-            sources = _filter_fresh_sources(
-                sources,
-                ref_utc=_resolve_reference_time(state),
-                retention_days=deps.settings.news_retention_days,
-            )
+        original = list(state.get("retrieved_sources") or [])
+        sources = await current_sources(state, original)
+        changes = {"retrieved_sources": sources} if sources != original else {}
         sql_summary = state.get("sql_stats_summary")
         plan = state.get("query_plan")
 
@@ -730,6 +711,9 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
             len(sources) == 0
             or (plan is not None and (plan.intent == "trend_analytics" or plan.needs_sql_stats))
         )
+        if changes:
+            # Evidence expired during generation. Never attach an old citation to a new URL.
+            draft = POLITE_REFUSAL_NO_EVIDENCE_VI_V1
         is_honest_refusal = draft == POLITE_REFUSAL_NO_EVIDENCE_VI_V1
         report = validate_and_sanitize_answer(
             draft,
@@ -737,6 +721,7 @@ def build_agent_nodes(deps: OmniNewsAgentDependencies) -> dict[str, Any]:
             allow_uncited=(is_sql_grounded or is_honest_refusal),
         )
         return {
+            **changes,
             "draft_answer_vi": report.sanitized_answer_vi,
             "verification_passed": report.verification_passed,
             "validation_report": report,

@@ -8,13 +8,18 @@ from src.api.dependencies import get_agent_runtime, typed_rate_limit
 from src.api.sse import stream_agent_sse
 from src.api.v1.schemas import ChatStreamRequest, ThreadHistoryResponse, ThreadMessageItem
 from src.core.config import get_settings
-from src.retrieval.schemas import RetrievedSource
+from src.retrieval.schemas import RetrievedSource, SearchScopeDays
 
 router = APIRouter(prefix="/chat", tags=["Chat & Agent"])
 
 
 def _chat_rate_limit_rule() -> str:
     return get_settings().api_chat_rate_limit
+
+
+@router.get("/scopes")
+async def chat_scopes() -> list[SearchScopeDays]:
+    return [7, 14, 30] if get_settings().news_archive_search_enabled else [7]
 
 
 @router.post(
@@ -30,6 +35,8 @@ async def stream_chat(
 ) -> EventSourceResponse:
     """Execute OmniNewsGraph streaming typed SSE events (`agent_step`, `token_delta`, `done`)."""
     settings = get_settings()
+    if payload.search_scope_days != 7 and not settings.news_archive_search_enabled:
+        raise HTTPException(status_code=422, detail="Tìm kiếm tin lưu trữ chưa được bật.")
     return EventSourceResponse(
         stream_agent_sse(request, runtime, payload),
         ping=settings.api_sse_ping_seconds,

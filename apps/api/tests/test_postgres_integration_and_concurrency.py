@@ -1,7 +1,7 @@
 """Real PostgreSQL 16 + Real Qdrant Server integration & concurrency verification suite.
 
 Covers:
-- Full Alembic migration lifecycle on PG16 (0001 -> 0004 -> 0003 -> 0004) + catalog checks
+- Alembic on PG16 (0001 -> 0005 -> 0004 -> 0005 -> 0003 -> 0005) + catalog checks
 - PostgreSQL 16 EXPLAIN (ANALYZE, BUFFERS) index scan & latency benchmark on 10,000 articles
 - A-T15: Dual concurrent NewsRetentionService workers + 0 leaked advisory locks (Supavisor)
 - A-T16: Concurrent EventClusteringService + NewsRetentionService (zero lost articles/drift)
@@ -52,6 +52,7 @@ from src.nlp.clustering import EventClusteringService, _l2_normalize
 from src.nlp.enrichment import encode_embedding_bytes, make_chunk_point_id
 from src.retention.service import NewsRetentionService
 from src.vector.qdrant_setup import ensure_qdrant_collection, inspect_qdrant_collection
+from tests.retention_fixtures import seed_standard_backfill
 
 pytestmark = [pytest.mark.pg_integration, pytest.mark.asyncio]
 
@@ -144,8 +145,8 @@ async def _count_session_advisory_locks(pg_url: str) -> int:
         await engine.dispose()
 
 
-async def test_pg16_alembic_full_upgrade_0001_to_0004_downgrade_and_schema_invariants() -> None:
-    """Real PG16 Alembic 0001 -> 0004 -> 0003 -> 0004 + catalog FK/index verification."""
+async def test_pg16_alembic_full_upgrade_0001_to_0005_downgrade_and_schema_invariants() -> None:
+    """Real PG16 Alembic 0001 -> 0005 -> 0004 -> 0005 -> 0003 -> 0005 + FK/index checks."""
     pg_url, _ = _get_test_urls()
     await _reset_pg_schema_and_migrate(pg_url)
 
@@ -170,6 +171,8 @@ async def test_pg16_alembic_full_upgrade_0001_to_0004_downgrade_and_schema_invar
                 "article_entities",
                 "ingestion_runs",
                 "retention_outbox",
+                "article_retention_decisions",
+                "retention_logs",
             }.issubset(tables)
 
             indexes = set(
@@ -181,6 +184,8 @@ async def test_pg16_alembic_full_upgrade_0001_to_0004_downgrade_and_schema_invar
             )
             assert "idx_articles_published_id_desc" in indexes
             assert "idx_retention_outbox_status_updated" in indexes
+
+            assert "ix_article_retention_decisions_retain_until" in indexes
 
             # retention_outbox MUST have ZERO foreign keys (survives article deletion!)
             outbox_fks = list(
@@ -216,11 +221,37 @@ async def test_pg16_alembic_full_upgrade_0001_to_0004_downgrade_and_schema_invar
                 ).all()
             }
             assert fk_rules.get(("article_entities", "article_id")) == "CASCADE"
+            assert fk_rules.get(("article_retention_decisions", "article_id")) == "CASCADE"
             assert fk_rules.get(("articles", "cluster_id")) == "SET NULL"
     finally:
         await engine.dispose()
 
-    # Downgrade 0004 -> 0003 and verify clean removal, then re-upgrade to head
+    for direction, revision in (
+        ("downgrade", "0004_retention_outbox"),
+        ("upgrade", "0005_intelligent_retention"),
+    ):
+        await _run_alembic_async(pg_url, direction, revision)
+        engine = create_async_engine(pg_url)
+        try:
+            async with engine.connect() as conn:
+                assert (
+                    await conn.scalar(text("SELECT version_num FROM alembic_version")) == revision
+                )
+                names = set(
+                    await conn.scalars(
+                        text(
+                            "SELECT table_name FROM information_schema.tables "
+                            "WHERE table_schema = 'public'"
+                        )
+                    )
+                )
+                assert "retention_outbox" in names
+                for table in ("article_retention_decisions", "retention_logs"):
+                    assert (table in names) == (direction == "upgrade")
+        finally:
+            await engine.dispose()
+
+    # Downgrade to 0003 and verify clean removal, then re-upgrade to head
     await _run_alembic_async(pg_url, "downgrade", "0003_article_event_emb")
     engine = create_async_engine(pg_url)
     try:
@@ -489,6 +520,7 @@ async def test_pg16_a_t15_dual_concurrent_cleanup_workers_and_zero_advisory_lock
                     ),
                 ]
             )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         # Seed 2 chunks per article in real Qdrant server (300 expired + 50 valid = 350 points)
@@ -527,6 +559,9 @@ async def test_pg16_a_t15_dual_concurrent_cleanup_workers_and_zero_advisory_lock
             news_retention_days=7,
             news_retention_batch_size=100,
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         svc1 = NewsRetentionService(settings=cfg, qdrant_client=qdrant)
         svc2 = NewsRetentionService(settings=cfg, qdrant_client=qdrant)
@@ -741,6 +776,7 @@ async def test_pg16_a_t16_concurrent_ingestion_clustering_and_retention_cleanup(
                             event_embedding=encode_embedding_bytes(vec_b if use_b else vec_a),
                         )
                     )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         cfg = Settings(
@@ -752,6 +788,9 @@ async def test_pg16_a_t16_concurrent_ingestion_clustering_and_retention_cleanup(
             news_retention_days=7,
             news_retention_batch_size=25,  # Forces 4 PG transactions to maximize overlap!
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         ret_svc = NewsRetentionService(settings=cfg, qdrant_client=qdrant)
         cl_svc = EventClusteringService(settings=cfg, qdrant_client=qdrant)
@@ -849,6 +888,7 @@ async def test_qdrant_server_a_t13_a_t14_real_indexes_multi_chunk_and_outbox_rec
                     ),
                 ]
             )
+            await seed_standard_backfill(session, _FIXED_NOW)
             await session.commit()
 
         cfg = Settings(
@@ -859,6 +899,9 @@ async def test_qdrant_server_a_t13_a_t14_real_indexes_multi_chunk_and_outbox_rec
             qdrant_collection=collection,
             news_retention_days=7,
             news_retention_delete_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_importance_scoring_enabled=True,
+            news_retention_trial_mode=False,
         )
         svc = NewsRetentionService(settings=cfg, qdrant_client=qdrant)
 
@@ -970,4 +1013,267 @@ async def test_pg16_pr2_ingestion_lease_concurrency_and_zero_advisory_lock_leak(
         assert next_winner is not None and next_winner != winners[0]
         assert await _count_session_advisory_locks(pg_url) == 0
     finally:
+        await engine.dispose()
+
+
+async def test_pg16_archive_sync_and_one_shot_trial() -> None:
+    """An interrupted first rollout must not unlock the entire archive next hour."""
+    from sqlalchemy import event
+
+    from src.retention.archive import score_articles
+    from src.retention.audit import mark_backfill_ready, sync_decisions
+    from tests.test_policy_lifecycle import NOW, config, seed
+
+    pg_url, qd_url = _get_test_urls()
+    await _reset_pg_schema_and_migrate(pg_url)
+    engine = create_async_engine(pg_url)
+    sf = async_sessionmaker(engine, expire_on_commit=False)
+    client = AsyncQdrantClient(url=qd_url, timeout=15, check_compatibility=False)
+    cfg = config()
+    name = f"test_news08_{uuid4().hex}"
+    cfg.qdrant_collection = name
+    calls = 0
+
+    def count_query(*args: Any) -> None:
+        nonlocal calls
+        calls += 1
+
+    try:
+        ids = await seed(sf, [8] * 24)
+        await ensure_qdrant_collection(client, name)
+        await client.upsert(
+            name,
+            points=[
+                PointStruct(
+                    id=str(uid), vector={"dense": _unit_vec(3)}, payload={"article_id": str(uid)}
+                )
+                for uid in ids
+            ],
+        )
+        event.listen(engine.sync_engine, "before_cursor_execute", count_query)
+        t = time.perf_counter()
+        report = await score_articles(sf, cfg, backfill=True, now=NOW)
+        assert report["evaluated"] == 24
+        sync = await sync_decisions(sf, cfg, client)
+        print(f"Archive: SQL={calls}, synced={sync}, elapsed={time.perf_counter() - t:.3f}s")
+        assert sync["synced"] == 24
+        assert await mark_backfill_ready(sf, cfg)
+        points = await client.retrieve(name, ids=[str(ids[0])], with_payload=True)
+        assert points[0].payload and points[0].payload["policy_version"] == "v1"
+        svc = NewsRetentionService(cfg, client)
+        assert (await svc.apply(sf, now_utc=NOW)).articles_deleted == 20
+        assert (await svc.apply(sf, now_utc=NOW)).articles_deleted == 0
+        assert (await client.count(name)).count == 4
+    finally:
+        await client.delete_collection(name)
+        await client.close()
+        await engine.dispose()
+
+
+async def test_pg16_v2_single_source_backfill_downgrade_guard_and_shadow_lock(
+    tmp_path: Path,
+) -> None:
+    """Spec 10 Section 5.3 on PG16 + Qdrant: v2 backfill, downgrade block, shadow lock."""
+    from src.retention.archive import score_articles
+    from src.retention.audit import mark_backfill_ready, sync_decisions
+    from src.retention.shadow import run_shadow_observation_tick
+    from src.retention.single_source_v2 import V2_DEFAULT_POLICY_VERSION
+
+    pg_url, qd_url = _get_test_urls()
+    await _reset_pg_schema_and_migrate(pg_url)
+    engine = create_async_engine(pg_url, pool_size=10)
+    sf = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+    client = AsyncQdrantClient(url=qd_url, timeout=15, check_compatibility=False)
+    collection = f"omninews_pg_v2_{uuid4().hex[:8]}"
+    now = datetime(2026, 12, 28, 12, 15, tzinfo=UTC)
+    vec = _unit_vec(21)
+
+    art_30d = uuid4()
+    art_14d = uuid4()
+    art_7d = uuid4()
+    cid_30 = uuid4()
+    cid_14 = uuid4()
+    cid_7 = uuid4()
+
+    try:
+        await ensure_qdrant_collection(client, collection)
+        async with sf.begin() as s:
+            src = Source(
+                id=1,
+                slug="vnexpress_sohoa",
+                name="VnExpress",
+                lang="vi",
+                feed_url="https://vne.pgv2/rss",
+                default_topic="tech_ai",
+            )
+            s.add(src)
+            await s.flush()
+            for cid, title in (
+                (cid_30, "Cụm báo cáo 30 ngày"),
+                (cid_14, "Cụm phỏng vấn 14 ngày"),
+                (cid_7, "Cụm tin ngắn 7 ngày"),
+            ):
+                s.add(
+                    EventCluster(
+                        id=cid,
+                        canonical_title_vi=title,
+                        primary_topic="tech_ai",
+                        first_seen_at=now - timedelta(days=9),
+                        last_updated_at=now - timedelta(days=9),
+                        vi_article_count=1,
+                        en_article_count=0,
+                        centroid_embedding=encode_embedding_bytes(vec),
+                    )
+                )
+            await s.flush()
+            s.add_all(
+                [
+                    Article(
+                        id=art_30d,
+                        source_id=1,
+                        cluster_id=cid_30,
+                        canonical_url="https://vne.pgv2/30d",
+                        content_hash="a" * 64,
+                        lang="vi",
+                        title="Báo cáo hạ tầng dữ liệu xanh 2026",
+                        clean_content=(
+                            "Báo cáo của Ngân hàng Thế giới công bố quý IV/2026 dựa trên khảo sát "
+                            "trên 1.200 doanh nghiệp cùng Quyết định 411/2026/QĐ-TTg ghi nhận "
+                            "vốn đầu tư tăng 48% lên 2,4 tỷ USD.\n\n"
+                            "Nguyên nhân chính là do quy hoạch điện sạch rút ngắn thủ tục dẫn đến "
+                            "dòng vốn quốc tế tăng tốc vào trung tâm dữ liệu AI.\n\n"
+                            "So với giai đoạn 2022–2024, hiệu suất năng lượng cao hơn 22%. "
+                            "Quy định áp dụng đối với toàn bộ trung tâm dữ liệu trên 5 MW."
+                        ),
+                        published_at=now - timedelta(days=9),
+                        topic="tech_ai",
+                        chunk_count=1,
+                        event_embedding=encode_embedding_bytes(vec),
+                    ),
+                    Article(
+                        id=art_14d,
+                        source_id=1,
+                        cluster_id=cid_14,
+                        canonical_url="https://vne.pgv2/14d",
+                        content_hash="b" * 64,
+                        lang="vi",
+                        title="Phỏng vấn lãnh đạo bán dẫn về chuỗi cung ứng",
+                        clean_content=(
+                            "Ông Nguyễn Minh Quân, Giám đốc kỹ thuật Tập đoàn FPT Semiconductor, "
+                            "cho biết nhu cầu kỹ sư tăng 35% với đầu tư đạt 420 triệu USD cho "
+                            "dây chuyền đóng gói phiên bản v2.0.\n\n"
+                            "Nguyên nhân cốt lõi là do các nhà máy mở rộng dây chuyền khiến áp lực "
+                            "tuyển dụng nhân lực bán dẫn tăng mạnh."
+                        ),
+                        published_at=now - timedelta(days=9),
+                        topic="tech_ai",
+                        chunk_count=1,
+                        event_embedding=encode_embedding_bytes(vec),
+                    ),
+                    Article(
+                        id=art_7d,
+                        source_id=1,
+                        cluster_id=cid_7,
+                        canonical_url="https://vne.pgv2/7d",
+                        content_hash="c" * 64,
+                        lang="vi",
+                        title="Tin vắn thị trường sáng nay",
+                        clean_content="Diễn biến giao dịch buổi sáng khá trầm lắng.",
+                        published_at=now - timedelta(days=9),
+                        topic="tech_ai",
+                        chunk_count=1,
+                        event_embedding=encode_embedding_bytes(vec),
+                    ),
+                ]
+            )
+
+        await client.upsert(
+            collection,
+            points=[
+                PointStruct(
+                    id=str(uid),
+                    vector={"dense": vec, "sparse": SparseVector(indices=[1], values=[1.0])},
+                    payload={
+                        "article_id": str(uid),
+                        "published_at_ts": int((now - timedelta(days=9)).timestamp()),
+                    },
+                )
+                for uid in (art_30d, art_14d, art_7d)
+            ],
+            wait=True,
+        )
+
+        cfg_v2 = Settings(
+            _env_file=None,
+            app_env="test",
+            database_url=pg_url,
+            qdrant_url=qd_url,
+            qdrant_collection=collection,
+            news_retention_policy_version=V2_DEFAULT_POLICY_VERSION,
+            news_importance_scoring_enabled=True,
+            news_intelligent_retention_enabled=True,
+            news_retention_shadow_mode=True,
+            news_retention_delete_enabled=False,
+        )
+        # 1. Backfill & idempotent rerun under v2-single-source-01
+        r1 = await score_articles(sf, cfg_v2, backfill=True, now=now)
+        r2 = await score_articles(sf, cfg_v2, backfill=True, now=now)
+        assert r1["evaluated"] == 3 and r2["evaluated"] == 0
+        sync = await sync_decisions(sf, cfg_v2, client)
+        assert sync["synced"] == 3 and sync["deferred"] == 0
+        assert await mark_backfill_ready(sf, cfg_v2) is True
+
+        # 2. Shadow observation tick verifies zero deletes, exact reconciliation & T0 baseline
+        baseline_file = tmp_path / "t0_baseline.json"
+        log_file = tmp_path / "shadow.jsonl"
+        tick1 = await run_shadow_observation_tick(
+            sf,
+            cfg_v2,
+            qdrant_client=client,
+            now_utc=now,
+            git_sha="testsha",
+            read_only=True,
+            log_path=log_file,
+            baseline_out_path=baseline_file,
+        )
+        assert tick1["healthy"] is True
+        assert tick1["eligible_deletion_candidates"] == 1  # only art_7d!
+        assert tick1["reconciliation_mismatch"] == 0
+
+        # 3. Forced misconfig (shadow_mode=True & delete_enabled=True) -> 0 PG/Qdrant deletes!
+        misconfig = cfg_v2.model_copy(update={"news_retention_delete_enabled": True})
+        svc_mis = NewsRetentionService(settings=misconfig, qdrant_client=client)
+        rep_mis = await svc_mis.apply(sf, now_utc=now)
+        assert rep_mis.articles_deleted == 0
+        assert (await client.count(collection, exact=True)).count == 3
+
+        # 4. Simulated clock at Day 14 & Day 30: protected articles survive until their deadlines!
+        day14_tick = await run_shadow_observation_tick(
+            sf,
+            cfg_v2,
+            qdrant_client=client,
+            now_utc=now + timedelta(days=5),  # article age = 14d exact (still kept!)
+            git_sha="testsha",
+            read_only=True,
+            baseline_in_path=baseline_file,
+        )
+        assert day14_tick["eligible_deletion_candidates"] == 1  # art_14d & art_30d protected!
+        assert day14_tick["lost_articles"] == 0 and day14_tick["lost_qdrant_points"] == 0
+
+        day15_tick = await run_shadow_observation_tick(
+            sf,
+            cfg_v2,
+            qdrant_client=client,
+            # article age = 15d -> art_14d now eligible, art_30d kept
+            now_utc=now + timedelta(days=6),
+            git_sha="testsha",
+            read_only=True,
+            baseline_in_path=baseline_file,
+        )
+        assert day15_tick["eligible_deletion_candidates"] == 2
+        assert await _count_session_advisory_locks(pg_url) == 0
+    finally:
+        with contextlib.suppress(Exception):
+            await client.delete_collection(collection_name=collection)
+        await client.close()
         await engine.dispose()

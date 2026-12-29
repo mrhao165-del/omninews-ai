@@ -11,7 +11,7 @@ from uuid import UUID
 import numpy as np
 import structlog
 from qdrant_client import AsyncQdrantClient
-from qdrant_client.models import FieldCondition, Filter, MatchAny, Range, UpdateStatus
+from qdrant_client.models import FieldCondition, Filter, MatchAny, UpdateStatus
 from sqlalchemy import delete, exists, func, select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
@@ -20,11 +20,20 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from src.core.config import Settings, get_settings
 from src.core.read_cache import invalidate_read_caches
 from src.core.retention import compute_retention_cutoff, ensure_utc, get_utc_now
-from src.db.models import Article, ArticleEntity, Entity, EventCluster, RetentionOutbox
+from src.db.models import (
+    Article,
+    ArticleEntity,
+    Entity,
+    EventCluster,
+    RetentionLog,
+    RetentionOutbox,
+)
+from src.db.models import ArticleRetentionDecision as Decision
 from src.nlp.clustering import _l2_normalize
 from src.nlp.enrichment import decode_embedding_bytes, encode_embedding_bytes
 from src.nlp.schemas import ExtractedEntity
 from src.nlp.title_translator import build_vietnamese_cluster_title
+from src.retention.policy import deletion_allowed, eligible
 from src.retention.schemas import (
     RetentionAuditReport,
     RetentionDryRunReport,
@@ -105,26 +114,29 @@ class NewsRetentionService:
     async def _count_expired_qdrant_points(
         self,
         qdrant: AsyncQdrantClient | None,
-        cutoff_ts: int,
+        ids: list[UUID],
     ) -> tuple[int, str | None]:
         if qdrant is None:
             return 0, "Qdrant client unavailable (QDRANT_URL is not configured)"
         try:
             if not await qdrant.collection_exists(collection_name=self.settings.qdrant_collection):
                 return 0, f"Qdrant collection '{self.settings.qdrant_collection}' does not exist"
-            res = await qdrant.count(
-                collection_name=self.settings.qdrant_collection,
-                count_filter=Filter(
-                    must=[
-                        FieldCondition(
-                            key="published_at_ts",
-                            range=Range(lt=float(cutoff_ts)),
-                        )
-                    ]
-                ),
-                exact=True,
-            )
-            return int(getattr(res, "count", 0) or 0), None
+            count = 0
+            for start in range(0, len(ids), 100):
+                res = await qdrant.count(
+                    collection_name=self.settings.qdrant_collection,
+                    count_filter=Filter(
+                        must=[
+                            FieldCondition(
+                                key="article_id",
+                                match=MatchAny(any=[str(uid) for uid in ids[start : start + 100]]),
+                            )
+                        ]
+                    ),
+                    exact=True,
+                )
+                count += int(res.count)
+            return count, None
         except Exception as exc:
             err_msg = f"{type(exc).__name__}: {exc}"[:_MAX_ERROR_CHARS]
             logger.warning("retention_qdrant_count_failed", error=err_msg)
@@ -140,11 +152,10 @@ class NewsRetentionService:
         now = ensure_utc(now_utc) if now_utc is not None else get_utc_now()
         days = self.settings.news_retention_days
         cutoff = compute_retention_cutoff(now, retention_days=days)
-        cutoff_ts = int(cutoff.timestamp())
 
         expired_rows = (
             await session.execute(
-                select(Article.id, Article.cluster_id).where(Article.published_at < cutoff)
+                select(Article.id, Article.cluster_id).where(eligible(now, self.settings))
             )
         ).all()
         expired_ids = [r[0] for r in expired_rows]
@@ -159,7 +170,7 @@ class NewsRetentionService:
                         select(Article.cluster_id)
                         .where(
                             Article.cluster_id.in_(affected_cids),
-                            Article.published_at >= cutoff,
+                            ~eligible(now, self.settings),
                         )
                         .distinct()
                     )
@@ -187,7 +198,7 @@ class NewsRetentionService:
                             .join(Article, Article.id == ArticleEntity.article_id)
                             .where(
                                 ArticleEntity.entity_id.in_(candidate_eids),
-                                Article.published_at >= cutoff,
+                                ~eligible(now, self.settings),
                             )
                             .distinct()
                         )
@@ -208,7 +219,9 @@ class NewsRetentionService:
 
         qdrant, own_qdrant = self._open_qdrant()
         try:
-            expired_qdrant, _ = await self._count_expired_qdrant_points(qdrant, cutoff_ts)
+            expired_qdrant, qdrant_error = await self._count_expired_qdrant_points(
+                qdrant, expired_ids
+            )
         finally:
             if own_qdrant and qdrant is not None:
                 await qdrant.close()
@@ -217,8 +230,9 @@ class NewsRetentionService:
             now_utc=_iso_utc(now),
             cutoff_utc=_iso_utc(cutoff),
             retention_days=days,
-            delete_enabled=bool(self.settings.news_retention_delete_enabled),
+            delete_enabled=deletion_allowed(self.settings),
             expired_articles=len(expired_ids),
+            qdrant_verified=qdrant_error is None,
             clusters_to_delete=clusters_to_delete,
             clusters_to_update=clusters_to_update,
             entities_to_prune=entities_to_prune,
@@ -238,21 +252,50 @@ class NewsRetentionService:
         now = ensure_utc(now_utc) if now_utc is not None else get_utc_now()
         days = self.settings.news_retention_days
         cutoff = compute_retention_cutoff(now, retention_days=days)
-        cutoff_ts = int(cutoff.timestamp())
         batch_size = min(100, max(1, int(self.settings.news_retention_batch_size)))
 
         report = RetentionRunReport(
             now_utc=_iso_utc(now),
             cutoff_utc=_iso_utc(cutoff),
             retention_days=days,
-            delete_enabled=bool(self.settings.news_retention_delete_enabled),
+            delete_enabled=deletion_allowed(self.settings),
         )
+
+        # Independent shadow-mode latch (Spec 10 Section 6.1): NEVER delete or drain outbox!
+        if self.settings.news_retention_shadow_mode:
+            err = "SHADOW_MODE_ACTIVE: physical deletion and outbox draining are strictly blocked"
+            report.noop_reason = err
+            if self.settings.news_retention_delete_enabled:
+                report.errors.append(
+                    "SHADOW_MODE_MISCONFIGURED: NEWS_RETENTION_DELETE_ENABLED is true "
+                    "while NEWS_RETENTION_SHADOW_MODE is true"
+                )
+            report.duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
+            logger.warning(
+                "news_retention_apply_blocked_by_shadow_mode",
+                delete_flag=self.settings.news_retention_delete_enabled,
+            )
+            return report
 
         # Hard safety latch (A-T19): zero DB/outbox/Qdrant mutations when flag is off!
         if not self.settings.news_retention_delete_enabled:
             report.noop_reason = "NEWS_RETENTION_DELETE_ENABLED is false"
             report.duration_ms = round((time.monotonic() - t0) * 1000.0, 2)
             return report
+
+        if not deletion_allowed(self.settings):
+            report.noop_reason = "Scoring and intelligent retention must both be enabled"
+            return report
+        version = self.settings.news_retention_policy_version
+        async with session_factory() as session:
+            ready = await session.scalar(
+                select(RetentionLog.id).where(RetentionLog.checkpoint == f"backfill:{version}")
+            )
+            if ready is None:
+                report.noop_reason = "Backfill required for active policy"
+                return report
+        if self.settings.news_retention_trial_mode:
+            batch_size = min(batch_size, 20)
 
         qdrant, own_qdrant = self._open_qdrant()
         if qdrant is None:
@@ -288,7 +331,7 @@ class NewsRetentionService:
             report.errors.extend(retry_errors)
 
             # 2. Delete expired PostgreSQL articles in <= 100-row transactions
-            while True:
+            while not report.errors:
                 if (time.monotonic() - t0) >= max_runtime_sec:
                     report.budget_exhausted = True
                     break
@@ -315,7 +358,7 @@ class NewsRetentionService:
                 report.outbox_enqueued += len(deleted_ids)
 
                 # PostgreSQL transaction is ALREADY committed; now delete Qdrant chunks!
-                ok, err = await self._delete_qdrant_for_article_ids(
+                ok, q_err = await self._delete_qdrant_for_article_ids(
                     session_factory,
                     qdrant=qdrant,
                     article_ids=deleted_ids,
@@ -323,44 +366,13 @@ class NewsRetentionService:
                 )
                 if ok:
                     report.outbox_completed += len(deleted_ids)
-                elif err:
-                    report.errors.append(err)
+                elif q_err:
+                    report.errors.append(q_err)
+                    break
+                if self.settings.news_retention_trial_mode:
+                    break
 
-            # 3. Periodic Qdrant reconciliation for any orphaned chunks older than cutoff
-            if not report.budget_exhausted and not report.skipped_lock_busy and not report.errors:
-                try:
-                    exists_flag = await qdrant.collection_exists(
-                        collection_name=self.settings.qdrant_collection
-                    )
-                    if not exists_flag:
-                        report.errors.append(
-                            f"qdrant_reconcile: collection '{self.settings.qdrant_collection}' "
-                            "does not exist"
-                        )
-                    else:
-                        reconcile_res = await qdrant.delete(
-                            collection_name=self.settings.qdrant_collection,
-                            points_selector=Filter(
-                                must=[
-                                    FieldCondition(
-                                        key="published_at_ts",
-                                        range=Range(lt=float(cutoff_ts)),
-                                    )
-                                ]
-                            ),
-                            wait=True,
-                        )
-                        reconcile_status = getattr(reconcile_res, "status", None)
-                        if reconcile_status == UpdateStatus.COMPLETED:
-                            report.qdrant_reconciled = True
-                        else:
-                            report.errors.append(
-                                "qdrant_reconcile: delete not confirmed "
-                                f"(status={reconcile_status})"
-                            )
-                except Exception as exc:
-                    report.errors.append(f"qdrant_reconcile: {type(exc).__name__}: {exc}"[:280])
-
+            # Never sweep by age: older vectors may be protected archive members.
             # 4. Compact ancient completed outbox rows (>14d old) and count remaining pending
             async with session_factory() as session:
                 prune_before = now - timedelta(days=_OUTBOX_PRUNE_COMPLETED_DAYS)
@@ -381,7 +393,24 @@ class NewsRetentionService:
                     )
                     or 0
                 )
+                session.add(
+                    RetentionLog(
+                        kind="cleanup",
+                        policy_version=version,
+                        totals={
+                            "deleted": report.articles_deleted,
+                            "pending": pending_left,
+                            "errors": len(report.errors),
+                        },
+                    )
+                )
                 await session.commit()
+                report.qdrant_reconciled = not (
+                    pending_left
+                    or report.errors
+                    or report.budget_exhausted
+                    or report.skipped_lock_busy
+                )
                 report.outbox_remaining_pending = pending_left
 
         finally:
@@ -432,10 +461,15 @@ class NewsRetentionService:
                             "entities_pruned": 0,
                         }
 
+                trial_key = f"trial:{self.settings.news_retention_policy_version}"
+                if self.settings.news_retention_trial_mode and await session.scalar(
+                    select(RetentionLog.id).where(RetentionLog.checkpoint == trial_key)
+                ):
+                    return {"locked_out": False, "deleted_ids": []}
                 art_stmt = (
                     select(Article)
-                    .where(Article.published_at < cutoff)
-                    .order_by(Article.published_at.asc(), Article.id.asc())
+                    .where(eligible(now, self.settings))
+                    .order_by(Article.id.asc())
                     .limit(batch_size)
                 )
                 if dialect == "postgresql":
@@ -452,6 +486,31 @@ class NewsRetentionService:
                     }
 
                 batch_ids = [a.id for a in expired_articles]
+                # Lock decisions in the same order as the scoring writer, then recheck.
+                await session.execute(
+                    select(Decision.article_id)
+                    .where(Decision.article_id.in_(batch_ids))
+                    .order_by(Decision.article_id)
+                    .with_for_update()
+                )
+                verified = set(
+                    await session.scalars(
+                        select(Article.id).where(
+                            Article.id.in_(batch_ids), eligible(now, self.settings)
+                        )
+                    )
+                )
+                if verified != set(batch_ids):
+                    return {"locked_out": True, "deleted_ids": []}
+                if self.settings.news_retention_trial_mode:
+                    session.add(
+                        RetentionLog(
+                            kind="trial",
+                            policy_version=self.settings.news_retention_policy_version,
+                            checkpoint=trial_key,
+                            totals={"deleted": len(batch_ids)},
+                        )
+                    )
                 affected_cids = sorted({a.cluster_id for a in expired_articles if a.cluster_id})
 
                 candidate_eids = list(
@@ -519,6 +578,7 @@ class NewsRetentionService:
                         delete(ArticleEntity).where(ArticleEntity.article_id.in_(batch_ids))
                     )
 
+                await session.execute(delete(Decision).where(Decision.article_id.in_(batch_ids)))
                 await session.execute(delete(Article).where(Article.id.in_(batch_ids)))
                 await session.flush()
 
@@ -541,7 +601,6 @@ class NewsRetentionService:
                                 select(Article)
                                 .where(
                                     Article.cluster_id.in_(list(locked_clusters.keys())),
-                                    Article.published_at >= cutoff,
                                 )
                                 .order_by(Article.published_at.asc(), Article.id.asc())
                             )
@@ -656,6 +715,9 @@ class NewsRetentionService:
         if not article_ids:
             return True, None
 
+        async with session_factory() as guard:
+            if await guard.scalar(select(Article.id).where(Article.id.in_(article_ids)).limit(1)):
+                return False, "Outbox references a live article"
         confirmed = False
         err_msg: str | None = None
         if qdrant is None:
@@ -769,6 +831,30 @@ class NewsRetentionService:
 
         return completed_total, errors
 
+    async def _orphan_count(self, session: AsyncSession, client: AsyncQdrantClient) -> int:
+        """Observe only. Never issue an age-based or implicit orphan deletion."""
+        offset = None
+        orphans = 0
+        while True:
+            points, offset = await client.scroll(
+                collection_name=self.settings.qdrant_collection,
+                limit=256,
+                offset=offset,
+                with_payload=["article_id"],
+                with_vectors=False,
+            )
+            ids = []
+            for point in points:
+                try:
+                    ids.append(UUID(str((point.payload or {}).get("article_id"))))
+                except ValueError:
+                    orphans += 1
+            if ids:
+                known = set(await session.scalars(select(Article.id).where(Article.id.in_(ids))))
+                orphans += sum(aid not in known for aid in ids)
+            if offset is None:
+                return orphans
+
     async def audit(
         self,
         session: AsyncSession,
@@ -779,17 +865,11 @@ class NewsRetentionService:
         now = ensure_utc(now_utc) if now_utc is not None else get_utc_now()
         days = self.settings.news_retention_days
         cutoff = compute_retention_cutoff(now, retention_days=days)
-        cutoff_ts = int(cutoff.timestamp())
 
-        expired_pg = int(
-            (
-                await session.scalar(
-                    select(func.count(Article.id)).where(Article.published_at < cutoff)
-                )
-            )
-            or 0
+        expired_ids = list(
+            await session.scalars(select(Article.id).where(eligible(now, self.settings)))
         )
-
+        expired_pg = len(expired_ids)
         empty_clusters = int(
             (
                 await session.scalar(
@@ -849,12 +929,22 @@ class NewsRetentionService:
 
         qdrant, own_qdrant = self._open_qdrant()
         try:
-            expired_qdrant, qdrant_err = await self._count_expired_qdrant_points(qdrant, cutoff_ts)
+            expired_qdrant, qdrant_err = await self._count_expired_qdrant_points(
+                qdrant, expired_ids
+            )
+            orphan_points = 0
+            if qdrant is not None and not qdrant_err:
+                try:
+                    orphan_points = await self._orphan_count(session, qdrant)
+                except Exception as exc:
+                    qdrant_err = f"Qdrant audit unavailable: {type(exc).__name__}"
         finally:
             if own_qdrant and qdrant is not None:
                 await qdrant.close()
 
         issues: list[str] = []
+        if orphan_points:
+            issues.append(f"{orphan_points} orphan Qdrant point(s)")
         if expired_pg > 0:
             issues.append(f"{expired_pg} expired article(s) in PostgreSQL")
         if empty_clusters > 0:
@@ -876,6 +966,7 @@ class NewsRetentionService:
             retention_days=days,
             healthy=len(issues) == 0,
             expired_articles_in_pg=expired_pg,
+            orphan_qdrant_points=orphan_points,
             empty_clusters_in_pg=empty_clusters,
             cluster_count_mismatches=count_mismatches,
             orphan_entities_in_pg=orphan_entities,

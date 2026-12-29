@@ -11,9 +11,16 @@ from src.evaluator import evaluate_and_benchmark_p21
 from src.hub_publisher import (
     publish_model_to_hub,
     publish_onnx_bundle_to_hub,
+    publish_retention_onnx_to_hub,
     write_evaluation_artifacts,
 )
 from src.onnx_exporter import export_and_quantize_onnx, load_checkpoint_temperature
+from src.retention_benchmark import (
+    evaluate_onnx_bundle_on_parquet,
+    run_retention_5fold_benchmark,
+)
+from src.retention_dataset import build_retention_ml_datasets
+from src.retention_schemas import RetentionTrainingConfig
 from src.schemas import TrainingConfig
 from src.trainer import train_sentiment_model
 
@@ -213,6 +220,89 @@ def cmd_publish_bundle(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_publish_retention_hf(args: argparse.Namespace) -> int:
+    url, revision = publish_retention_onnx_to_hub(
+        bundle_dir=Path(args.bundle_dir),
+        repo_id=args.repo_id,
+        token=args.token,
+        private=args.private,
+        benchmark_report_path=Path(args.benchmark_report) if args.benchmark_report else None,
+        unseen_report_path=Path(args.unseen_report) if args.unseen_report else None,
+    )
+    print(
+        json.dumps(
+            {"repo_id": args.repo_id, "commit_url": url, "hf_revision_sha": revision},
+            indent=2,
+        )
+    )
+    return 0
+
+
+def cmd_build_retention_dataset(args: argparse.Namespace) -> int:
+    manifest = build_retention_ml_datasets(
+        snapshot_path=Path(args.snapshot),
+        train_label_files=[Path(p) for p in args.train_labels],
+        sealed_test_label_file=Path(args.sealed_test_labels),
+        output_dir=Path(args.output_dir),
+        n_folds=args.n_folds,
+        seed=args.seed,
+    )
+    print(json.dumps(manifest, ensure_ascii=False, indent=2))
+    return 0
+
+
+def cmd_train_retention_benchmark(args: argparse.Namespace) -> int:
+    cfg = RetentionTrainingConfig(
+        seed=args.seed,
+        n_folds=args.n_folds,
+        transformer_epochs=args.transformer_epochs,
+        bge_epochs=args.bge_epochs,
+    )
+    cands = tuple(c.strip() for c in args.candidates.split(",") if c.strip())
+    summary = run_retention_5fold_benchmark(
+        train_parquet=Path(args.train_parquet),
+        artifacts_root=Path(args.artifacts_dir),
+        config=cfg,
+        candidates=cands,
+        xlmr_backbone=args.xlmr_backbone,
+        mdeberta_backbone=args.mdeberta_backbone,
+    )
+    print(
+        f"\n=== V4 ONNX 5-FOLD CV WINNER: {summary['winner_candidate']} "
+        f"({summary['winner_model_kind']}) ===",
+        flush=True,
+    )
+    for c in summary["candidates"]:
+        m = c["oof_metrics"]
+        print(
+            f"  {c['candidate_name']:28s} | gates={m['strict_gates_passed']}/7 "
+            f"F1={m['macro_f1']:.4f} (VI={m['macro_f1_vi']:.3f} EN={m['macro_f1_en']:.3f}) "
+            f"R>7={(m['recall_gt_7d']['val'] or 0) * 100:5.1f}% "
+            f"P>7={(m['precision_gt_7d']['val'] or 0) * 100:5.1f}% "
+            f"R30={(m['recall_30d']['val'] or 0) * 100:5.1f}% "
+            f"DupFP={(m['duplicate_false_keep_rate']['val'] or 0) * 100:4.1f}% "
+            f"FPR={(m['single_source_routine_fpr']['val'] or 0) * 100:4.1f}% "
+            f"size={c['onnx_size_mb']:.2f}MB p95={c['cpu_p95_ms']:.1f}ms",
+            flush=True,
+        )
+    return 0
+
+
+def cmd_eval_retention_unseen(args: argparse.Namespace) -> int:
+    metrics, telem = evaluate_onnx_bundle_on_parquet(
+        bundle_dir=Path(args.bundle_dir),
+        test_parquet=Path(args.test_parquet),
+        cpu_threads=args.cpu_threads,
+    )
+    payload = {"telemetry": telem, "metrics": metrics.model_dump()}
+    if args.report_out:
+        out_p = Path(args.report_out)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    print(json.dumps(payload, ensure_ascii=False, indent=2))
+    return 0
+
+
 def main() -> int:
     ensure_utf8_console()
     parser = argparse.ArgumentParser(description="OmniNews AI NLP Training & ONNX Export CLI")
@@ -257,6 +347,57 @@ def main() -> int:
     bundle_p.add_argument("--private", action="store_true")
     bundle_p.add_argument("--artifacts-dir", type=str, default=str(DEFAULT_ARTIFACTS_DIR))
 
+    ret_pub_p = sub.add_parser(
+        "publish-retention-hf",
+        help="Upload v4-onnx-01 retention ONNX bundle & Model Card to Hugging Face Hub",
+    )
+    ret_pub_p.add_argument(
+        "--bundle-dir",
+        type=str,
+        default=str(DEFAULT_ARTIFACTS_DIR / "retention_onnx_int8"),
+    )
+    ret_pub_p.add_argument("--repo-id", type=str, required=True)
+    ret_pub_p.add_argument("--token", type=str, default=None)
+    ret_pub_p.add_argument("--private", action="store_true")
+    ret_pub_p.add_argument("--benchmark-report", type=str, default="")
+    ret_pub_p.add_argument("--unseen-report", type=str, default="")
+
+    ret_data_p = sub.add_parser(
+        "build-retention-dataset",
+        help="Build leak-free StratifiedGroupKFold retention training & sealed test parquets",
+    )
+    ret_data_p.add_argument("--snapshot", type=str, required=True)
+    ret_data_p.add_argument("--train-labels", type=str, nargs="+", required=True)
+    ret_data_p.add_argument("--sealed-test-labels", type=str, required=True)
+    ret_data_p.add_argument("--output-dir", type=str, required=True)
+    ret_data_p.add_argument("--n-folds", type=int, default=5)
+    ret_data_p.add_argument("--seed", type=int, default=42)
+
+    ret_train_p = sub.add_parser(
+        "train-retention-benchmark",
+        help="Train & benchmark supervised retention ONNX candidates on 5-Fold Group CV",
+    )
+    ret_train_p.add_argument("--train-parquet", type=str, required=True)
+    ret_train_p.add_argument("--artifacts-dir", type=str, default=str(DEFAULT_ARTIFACTS_DIR))
+    ret_train_p.add_argument(
+        "--candidates", type=str, default="bge_hybrid_mlp,xlmr_int8,mdeberta_v3_int8"
+    )
+    ret_train_p.add_argument("--xlmr-backbone", type=str, default="FacebookAI/xlm-roberta-base")
+    ret_train_p.add_argument("--mdeberta-backbone", type=str, default="microsoft/mdeberta-v3-base")
+    ret_train_p.add_argument("--n-folds", type=int, default=5)
+    ret_train_p.add_argument("--bge-epochs", type=int, default=50)
+    ret_train_p.add_argument("--transformer-epochs", type=int, default=6)
+    ret_train_p.add_argument("--seed", type=int, default=42)
+
+    ret_eval_p = sub.add_parser(
+        "eval-retention-unseen",
+        help="Single-shot CPU ONNX evaluation on a sealed retention test parquet",
+    )
+    ret_eval_p.add_argument("--bundle-dir", type=str, required=True)
+    ret_eval_p.add_argument("--test-parquet", type=str, required=True)
+    ret_eval_p.add_argument("--cpu-threads", type=int, default=2)
+    ret_eval_p.add_argument("--report-out", type=str, default="")
+
     args = parser.parse_args()
     if args.command == "run-p21":
         return cmd_run_p21(args)
@@ -264,6 +405,14 @@ def main() -> int:
         return cmd_publish_hf(args)
     if args.command == "publish-bundle":
         return cmd_publish_bundle(args)
+    if args.command == "publish-retention-hf":
+        return cmd_publish_retention_hf(args)
+    if args.command == "build-retention-dataset":
+        return cmd_build_retention_dataset(args)
+    if args.command == "train-retention-benchmark":
+        return cmd_train_retention_benchmark(args)
+    if args.command == "eval-retention-unseen":
+        return cmd_eval_retention_unseen(args)
     return 1
 
 

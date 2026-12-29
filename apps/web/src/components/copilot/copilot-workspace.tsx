@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import type { SearchScopeDays } from "@/lib/schemas";
 import { z } from "zod";
 import {
   AlertTriangle,
@@ -93,14 +94,17 @@ const STARTER_PROMPTS = [
 ];
 
 export function CopilotWorkspace({
+  scopes = [7],
   initialQuestion = "",
   initialClusterId = null,
   invalidClusterParam = false,
 }: {
+  scopes?: readonly SearchScopeDays[];
   initialQuestion?: string;
   initialClusterId?: string | null;
   invalidClusterParam?: boolean;
 }) {
+  const [scopeDays, setScopeDays] = React.useState<SearchScopeDays>(7);
   const [questionInput, setQuestionInput] = React.useState(initialQuestion);
   const [activeClusterId, setActiveClusterId] = React.useState<string | null>(
     () => sanitizeClusterUuid(initialClusterId)
@@ -243,6 +247,7 @@ export function CopilotWorkspace({
           payload: {
             question: cleanQ,
             thread_id: targetThreadId,
+            search_scope_days: scopeDays,
             retrieval_mode: retrievalMode,
             enable_corrective_loop: enableCorrectiveLoop,
             cluster_id: safeClusterId,
@@ -341,6 +346,7 @@ export function CopilotWorkspace({
       isStreaming,
       questionInput,
       retrievalMode,
+      scopeDays,
       threadId,
     ]
   );
@@ -390,6 +396,7 @@ export function CopilotWorkspace({
         })
       );
 
+      setScopeDays(7);
       setThreadId(history.thread_id);
       setActiveClusterId(sanitizeClusterUuid(savedMeta?.cluster_id));
       setShowInvalidClusterNotice(false);
@@ -420,6 +427,7 @@ export function CopilotWorkspace({
     threadLoadAbortRef.current?.abort();
     threadLoadSeqRef.current += 1;
     setLoadingThreadId(null);
+    setScopeDays(7);
     setThreadId(null);
     setActiveClusterId(null);
     setShowInvalidClusterNotice(false);
@@ -464,9 +472,37 @@ export function CopilotWorkspace({
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 pt-2.5">
-        <span className="text-xs text-muted-foreground">
-          Nhấn Enter để gửi · Câu trả lời luôn kèm trích dẫn bài báo gốc.
-        </span>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {scopes.length > 1 ? (
+            <Select
+              value={String(scopeDays)}
+              onValueChange={(value) =>
+                setScopeDays(scopes.find((days) => String(days) === value) ?? 7)
+              }
+              disabled={isStreaming}
+            >
+              <SelectTrigger aria-label="Phạm vi tìm kiếm" className="min-h-9 text-xs">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent position="popper">
+                <SelectGroup>
+                  {scopes.map((days) => (
+                    <SelectItem key={days} value={String(days)}>
+                      {days} ngày qua
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          ) : (
+            <span>7 ngày qua</span>
+          )}
+          <span>
+            {scopeDays > 7
+              ? "Chỉ tìm các bài quan trọng còn lưu trữ ngoài 7 ngày gần nhất."
+              : "Nhấn Enter để gửi"}
+          </span>
+        </div>
 
         {isStreaming ? (
           <Button

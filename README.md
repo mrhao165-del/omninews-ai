@@ -250,9 +250,9 @@ Các biến quan trọng cần kiểm tra trong `.env`:
 | `GEMINI_API_KEY` / `GEMINI_API_KEY_2` / `GROQ_API_KEY` | Trống (điền key của bạn) | Điền ít nhất 1–2 provider | Chuỗi Fallback: `Gemini -> Gemini Key2 -> Groq -> OpenRouter -> Ollama` |
 | `TAVILY_API_KEY` | Tùy chọn | Tùy chọn | Web Fallback ưu tiên Tavily, tự rơi về DuckDuckGo nếu bỏ trống |
 | `INGEST_SECRET` | Trống (dev) | Chuỗi random 32+ bytes | Bắt buộc khớp header `X-Ingest-Secret` (và server-side trên Vercel cho `/api/ingest/trigger`) |
-| `NEWS_RETENTION_DAYS` | `7` | `7` | Cửa sổ lưu trữ tin tức cuộn 7 ngày (168 giờ) dùng chung cho Ingestion, Feed, Retention & RAG |
+| `NEWS_RETENTION_DAYS` | `7` | `7` | Bảng tin và truy vấn mặc định 7 ngày. Kho tuyển chọn có thể giữ bài đến 14 hoặc 30 ngày |
 | `NEWS_RETENTION_BATCH_SIZE` | `100` | `100` | Kích thước tối đa mỗi lô xóa giao dịch PostgreSQL -> Outbox -> Qdrant |
-| `NEWS_RETENTION_DELETE_ENABLED` | `false` | `false` *(bật sau khi chạy `dry-run`)* | Cờ an toàn mặc định tắt xóa dữ liệu vật lý cho tới khi hoàn tất kiểm tra vận hành |
+| `NEWS_RETENTION_DELETE_ENABLED` | `false` | `false` *(chỉ bật sau kiểm định và phê duyệt riêng)* | Cờ an toàn mặc định tắt xóa dữ liệu vật lý cho tới khi hoàn tất kiểm tra vận hành |
 | `NEXT_PUBLIC_API_BASE_URL` | `http://127.0.0.1:8000` (dev) / `:7860` (Docker) | URL Modal Backend | URL trình duyệt gọi SSE & REST API |
 | `NEXT_PUBLIC_ENABLE_EVAL_SYSTEM` | `true` | `false` | `false` để gỡ tab `/system` khỏi bản deploy |
 | `ENABLE_WEB_MANUAL_INGEST` | `true` | `true` (kèm `INGEST_SECRET`) | Bật/tắt nút **"Quét tin mới ngay"** trên giao diện Web |
@@ -380,13 +380,26 @@ uv run --project ../../apps/api python -m src.cli publish-bundle --namespace <yo
 - **Tiếng Việt (`vi`):** `vnexpress_kinhdoanh` (VnExpress Kinh Doanh), `vnexpress_sohoa` (VnExpress Số Hóa), `vnexpress_thegioi` (VnExpress Thế Giới), `cafef_thitruong` (CafeF Thị Trường), `tuoitre_congnghe` (Tuổi Trẻ Nhịp Sống Số), `vneconomy_taichinh` (VnEconomy Tài Chính).
 - **Quốc tế (`en`):** `aljazeera_world` (Al Jazeera World & Economy), `cnbc_finance_tech` (CNBC Top Finance & Tech), `techcrunch_ai` (TechCrunch), `theverge_ai` (The Verge AI), `hackernews_top` (Hacker News Firebase API), `arxiv_cs_ai` (ArXiv `cs.AI` & `cs.CL` Atom API).
 
+### Kho tri thức 7/14/30 ngày (thử nghiệm, mặc định tắt)
+
+Bảng tin giữ cửa sổ 7 ngày. Khi bật `NEWS_ARCHIVE_SEARCH_ENABLED`, Research đọc `GET /api/v1/chat/scopes` và gửi `search_scope_days` (7, 14 hoặc 30) trong chat. Hệ thống kiểm tra cả metadata vector và quyết định trong PostgreSQL. Nguồn web vẫn giới hạn 7 ngày.
+
+Chấm điểm ngoại tuyến từ đa dạng nguồn, VI–EN, tính mới, quy mô, thực thể và nội dung. Ngưỡng 60/80 ứng với 14/30 ngày từ ngày đăng. Mỗi cụm tối đa 5 đại diện. Đây là chính sách thử nghiệm. Bài đơn nguồn dễ bị đánh giá thấp. Cần kiểm định bằng 200 nhãn thủ công theo `evals/datasets/retention_labels.template.csv` trước khi sử dụng để xóa.
+
+Trên môi trường kiểm thử, nâng Alembic lên `0005_intelligent_retention`, bảo đảm đủ 9 index Qdrant (thêm `retain_until_ts` và `retention_tier`). Bật `NEWS_IMPORTANCE_SCORING_ENABLED`, chạy `uv run python -m src.ingestion.cli score-articles --backfill` để ghi quyết định và đồng bộ vector. Kiểm tra `backfill_ready` và số `deferred`. Mỗi thay đổi chính sách cần phiên bản mới và backfill mới. Khi thiếu quyết định, sai phiên bản hoặc đồng bộ chưa hoàn tất, bài được bảo vệ.
+
+Giữ `NEWS_RETENTION_DELETE_ENABLED=false` kể cả trong 72 giờ chạy quan sát. Xóa cần cả scoring, `NEWS_INTELLIGENT_RETENTION_ENABLED`, checkpoint đúng phiên bản và phê duyệt riêng. `NEWS_RETENTION_TRIAL_MODE=true` giới hạn lần thử ở một giao dịch tối đa 20 bài mỗi phiên bản. Không tự chuyển sang xóa toàn bộ. Không quay lại worker cũ với cờ xóa bật.
+
 ### 6.3. Lệnh CLI Vận Hành & Kiểm Định
 
 ```powershell
-# Quản trị, Ingestion & Retention 7 ngày (chạy trong apps/api)
+# Trong apps/api, dùng DB kiểm thử đã nâng lên migration 0005
+uv run python -m src.ingestion.cli score-articles --dry-run
+uv run python -m src.ingestion.cli retention-report
+uv run python -m src.ingestion.cli explain-retention --article-id <UUID>
 uv run python -m src.ingestion.cli bootstrap|ingest|enrich|cluster|audit-quality
 uv run python -m src.ingestion.cli retention --dry-run
-uv run python -m src.ingestion.cli retention --apply   # Chỉ dev/test DB & NEWS_RETENTION_DELETE_ENABLED=true
+# Không chạy --apply khi chưa hoàn tất đánh giá, sao lưu và phê duyệt.
 uv run python -m src.ingestion.cli retention-audit
 uv run python -m src.ingestion.cli verify-gate1|verify-p22|verify-gate2|audit-phase2|verify-p31|verify-p32|verify-gate3
 

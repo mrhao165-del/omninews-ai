@@ -541,7 +541,15 @@ export const SystemHealthResponseSchema = z.object({
 });
 export type SystemHealthResponse = z.infer<typeof SystemHealthResponseSchema>;
 
+export const SearchScopeDaysSchema = z.union([
+  z.literal(7),
+  z.literal(14),
+  z.literal(30),
+]);
+export type SearchScopeDays = z.infer<typeof SearchScopeDaysSchema>;
+
 export interface ChatStreamRequestPayload {
+  search_scope_days?: SearchScopeDays;
   question: string;
   thread_id?: string | null;
   retrieval_mode?: RetrievalMode;

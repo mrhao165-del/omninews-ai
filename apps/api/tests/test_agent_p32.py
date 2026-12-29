@@ -312,7 +312,7 @@ async def test_omninews_graph_full_6node_scenarios_circuit_breaker_and_multiturn
 
     ref_now = datetime(2026, 11, 28, 12, 0, 0, tzinfo=UTC)
     recent_ts = int((ref_now - timedelta(hours=5)).timestamp())
-    old_ts = int((ref_now - timedelta(days=15)).timestamp())
+    old_ts = int((ref_now - timedelta(days=3)).timestamp())
 
     art_en_id = uuid4()
     art_old_id = uuid4()
@@ -489,8 +489,8 @@ async def test_omninews_graph_full_6node_scenarios_circuit_breaker_and_multiturn
                         intent="news_qa",
                         query_vi="báo cáo phần cứng lượng tử qubit",
                         query_en="Quantum Hardware Report logical qubits",
-                        # Strict 24h filter misses the 15-day-old article until Node 4 relaxes it!
-                        filters=SearchFilters(time_window_hours=24),
+                        # Strict 24h filter misses the 3-day-old article until Node 4 relaxes it!
+                        filters=SearchFilters(time_window_hours=24, sentiment_filter="positive"),
                     )
                 return QueryPlan(
                     intent="news_qa",
@@ -620,7 +620,7 @@ async def test_omninews_graph_full_6node_scenarios_circuit_breaker_and_multiturn
         assert "Báo Tiếng Việt" in trend_state["sql_stats_summary"]
         assert trend_state["verification_passed"] is True
 
-        # 4. Corrective rewrite relaxes narrow 24h time window and finds 15-day-old article
+        # 4. Corrective rewrite relaxes narrow 24h time window and finds 3-day-old article
         rewrite_state = await runtime.ainvoke_turn(
             "Tìm giúp tôi báo cáo phần cứng lượng tử mới nhất",
             thread_id="t-rewrite",

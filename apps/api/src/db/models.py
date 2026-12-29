@@ -275,3 +275,40 @@ class RetentionOutbox(Base):
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     last_error: Mapped[str | None] = mapped_column(String(300), nullable=True)
+
+
+class ArticleRetentionDecision(Base):
+    __tablename__ = "article_retention_decisions"
+    __table_args__ = (
+        CheckConstraint("importance_score BETWEEN 0 AND 100", name="ck_importance_score"),
+    )
+    article_id: Mapped[UUID] = mapped_column(
+        ForeignKey("articles.id", ondelete="CASCADE"), primary_key=True
+    )
+    importance_score: Mapped[int | None] = mapped_column(SmallInteger, index=True)
+    retention_tier: Mapped[str] = mapped_column(String(24), index=True)
+    score_breakdown: Mapped[dict[str, int]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql")
+    )
+    decision_reasons: Mapped[list[str]] = mapped_column(JSON().with_variant(JSONB, "postgresql"))
+    retain_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), index=True)
+    evaluated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    policy_version: Mapped[str] = mapped_column(String(40))
+    is_cluster_representative: Mapped[bool] = mapped_column(Boolean)
+    last_attempt_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sync_status: Mapped[str] = mapped_column(String(16), index=True)
+    finalized: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class RetentionLog(Base):
+    """Aggregate run history and version-specific safety checkpoints."""
+
+    __tablename__ = "retention_logs"
+    id: Mapped[UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid4)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    policy_version: Mapped[str] = mapped_column(String(40))
+    kind: Mapped[str] = mapped_column(String(24))
+    checkpoint: Mapped[str | None] = mapped_column(String(64), unique=True)
+    totals: Mapped[dict[str, Any]] = mapped_column(
+        JSON().with_variant(JSONB, "postgresql"), default=dict
+    )

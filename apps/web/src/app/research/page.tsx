@@ -1,3 +1,5 @@
+import { fetchJsonWithSchema } from "@/lib/api-client";
+import { SearchScopeDaysSchema } from "@/lib/schemas";
 import { z } from "zod";
 import { CopilotWorkspace } from "@/components/copilot/copilot-workspace";
 
@@ -15,6 +17,11 @@ export default async function ResearchCopilotPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  const scopes = await fetchJsonWithSchema(
+    "/api/v1/chat/scopes",
+    z.array(SearchScopeDaysSchema),
+    { cache: "no-store", timeoutMs: 1500 }
+  ).catch(() => [7] as const);
   const resolved = await searchParams;
   const initialQuestion = firstParam(resolved.q)?.trim() ?? "";
   const rawCluster = firstParam(resolved.cluster_id)?.trim() ?? "";
@@ -28,6 +35,7 @@ export default async function ResearchCopilotPage({
 
   return (
     <CopilotWorkspace
+      scopes={scopes}
       initialQuestion={initialQuestion}
       initialClusterId={initialClusterId}
       invalidClusterParam={invalidClusterParam}

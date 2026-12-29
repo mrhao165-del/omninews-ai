@@ -10,6 +10,8 @@ from qdrant_client.models import (
 )
 
 REQUIRED_PAYLOAD_INDEXES: dict[str, PayloadSchemaType] = {
+    "retain_until_ts": PayloadSchemaType.INTEGER,
+    "retention_tier": PayloadSchemaType.KEYWORD,
     "article_id": PayloadSchemaType.UUID,
     "published_at_ts": PayloadSchemaType.INTEGER,
     "lang": PayloadSchemaType.KEYWORD,

@@ -3,6 +3,7 @@
 import asyncio
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import UUID, uuid4
@@ -640,8 +641,10 @@ async def test_cli_audit_quality_detects_and_prunes_legacy_junk_and_empty_cluste
 
 
 @pytest.mark.asyncio
-async def test_scheduler_lifecycle_lock_guard_error_recovery_and_health_snapshot() -> None:
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+async def test_scheduler_lifecycle_lock_guard_error_recovery_and_health_snapshot(
+    tmp_path: Path,
+) -> None:
+    engine = create_async_engine(f"sqlite+aiosqlite:///{tmp_path / 'scheduler.db'}")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     sf = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
@@ -698,9 +701,13 @@ async def test_scheduler_lifecycle_lock_guard_error_recovery_and_health_snapshot
     assert snap_ok.last_run_id == ok_report.run_id
 
     # 4. Start & clean shutdown cancellation leave zero dangling tasks
-    scheduler.start()
-    await asyncio.sleep(0.05)
-    await scheduler.stop()
+    with respx.mock(assert_all_called=False) as mock_http_4:
+        mock_http_4.route().mock(
+            return_value=httpx.Response(200, text='<?xml version="1.0"?><rss><channel/></rss>')
+        )
+        scheduler.start()
+        await asyncio.sleep(0.05)
+        await scheduler.stop()
     assert scheduler.snapshot().next_run_at is None
 
     # 5. Health endpoint returns auto_ingest & rejection_reasons cleanly
