@@ -13,16 +13,24 @@ if TYPE_CHECKING:
     from src.core.config import Settings
     from src.retention.scoring import Candidate
 
+from src.retention.single_source_v2 import extract_canonical_material_numbers
+
 NEAR_COPY_COSINE = 0.97
 NUMBER = re.compile(r"\d+(?:[.,]\d+)*%?")
 
 
-def _numbers(item: Candidate) -> set[str]:
+def _numbers(item: Candidate, *, canonical: bool = False) -> set[str]:
+    if canonical:
+        return extract_canonical_material_numbers(item.title, item.lead_excerpt, item.clean_content)
     return set(NUMBER.findall(f"{item.title} {item.lead_excerpt or ''} {item.clean_content}"))
 
 
 def _redundant(
-    item: Candidate, selected: list[Candidate], vectors: dict[UUID, NDArray[np.float32]]
+    item: Candidate,
+    selected: list[Candidate],
+    vectors: dict[UUID, NDArray[np.float32]],
+    *,
+    canonical_numbers: bool = False,
 ) -> bool:
     copies = [
         old
@@ -34,8 +42,13 @@ def _redundant(
         return False
     # Entities are already normalized by the enrichment pipeline.
     known_entities = {key for old in copies for key in old.entities}
-    known_numbers = {number for old in copies for number in _numbers(old)}
-    return not (item.entities - known_entities or _numbers(item) - known_numbers)
+    known_numbers = {
+        number for old in copies for number in _numbers(old, canonical=canonical_numbers)
+    }
+    return not (
+        item.entities - known_entities
+        or _numbers(item, canonical=canonical_numbers) - known_numbers
+    )
 
 
 def select_representatives(
@@ -45,11 +58,22 @@ def select_representatives(
     breakdowns: dict[UUID, dict[str, int]],
     settings: Settings,
     reserved: int,
+    *,
+    precomputed_tiers: dict[UUID, str] | None = None,
+    scores_override: dict[UUID, int] | None = None,
+    use_canonical_numbers: bool = False,
+    blocked_promotion_ids: set[UUID] | None = None,
 ) -> dict[UUID, tuple[str, str]]:
     """Return (tier, reason) per ID. Input order breaks rank ties chronologically."""
-    scores = {key: sum(parts.values()) for key, parts in breakdowns.items()}
+    scores = (
+        dict(scores_override)
+        if scores_override is not None
+        else {key: sum(parts.values()) for key, parts in breakdowns.items()}
+    )
 
     def tier(item: Candidate) -> str:
+        if precomputed_tiers is not None and item.id in precomputed_tiers:
+            return precomputed_tiers[item.id]
         if scores[item.id] >= settings.news_high_value_score_threshold:
             return "high_value"
         if scores[item.id] >= settings.news_important_score_threshold:
@@ -73,8 +97,8 @@ def select_representatives(
             item.lang not in languages,
             scores[item.id],
             groups[item.id] not in publishers,
-            parts["novelty"],
-            parts["content_quality"],
+            parts.get("novelty", parts.get("e1_primary_source", 0)),
+            parts.get("content_quality", parts.get("e3_analytical_depth", 0)),
         )
 
     while remaining and len(selected) + reserved < settings.news_archive_max_per_cluster:
@@ -83,6 +107,9 @@ def select_representatives(
 
         # Only rerank after an acceptance, at most five times per cluster.
         for item in sorted(remaining, key=rank, reverse=True):
+            if blocked_promotion_ids and item.id in blocked_promotion_ids:
+                decisions[item.id] = ("standard", "repost_blocked")
+                continue
             own = tier(item)
             inherited = bool(selected) and item.lang not in languages
             if inherited:
@@ -91,7 +118,7 @@ def select_representatives(
                     own = decisions[anchor.id][0]
             if own == "standard":
                 decisions[item.id] = ("standard", "below_threshold")
-            elif _redundant(item, selected, vectors):
+            elif _redundant(item, selected, vectors, canonical_numbers=use_canonical_numbers):
                 decisions[item.id] = ("standard", "near_duplicate")
             else:
                 reason = "bilingual_representative" if inherited else "score_threshold"

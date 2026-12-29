@@ -2469,7 +2469,13 @@ async def cmd_archive(args: argparse.Namespace) -> int:
     factory = get_session_factory()
     if args.command == "score-articles":
         if args.dry_run:
-            report = await score_articles(factory, cfg, backfill=True, preview=True)
+            report = await score_articles(
+                factory,
+                cfg,
+                backfill=True,
+                preview=True,
+                allow_llm=bool(getattr(args, "allow_llm", False)),
+            )
         else:
             report = await run_scoring(factory, cfg, backfill=True)
     else:
@@ -2482,6 +2488,51 @@ async def cmd_archive(args: argparse.Namespace) -> int:
         or (args.command == "explain-retention" and not report["items"])
         else 0
     )
+
+
+async def cmd_shadow_observe(args: argparse.Namespace) -> int:
+    from src.retention.shadow import run_shadow_observation_tick
+
+    cfg = get_settings()
+    factory = get_session_factory()
+    res = await run_shadow_observation_tick(
+        factory,
+        cfg,
+        git_sha=str(args.git_sha or ""),
+        read_only=bool(args.read_only),
+        log_path=Path(args.log_path) if args.log_path else None,
+        manifest_dir=Path(args.manifest_dir) if args.manifest_dir else None,
+        baseline_in_path=Path(args.baseline_in) if args.baseline_in else None,
+        baseline_out_path=Path(args.baseline_out) if args.baseline_out else None,
+        persist_to_db=bool(args.persist_to_db),
+    )
+    print(json.dumps(res, ensure_ascii=False, indent=2, default=str))
+    return 0 if res.get("healthy") else 1
+
+
+def cmd_shadow_verify(args: argparse.Namespace) -> int:
+    from src.retention.shadow import verify_shadow_window, verify_shadow_window_from_db
+
+    if args.from_db:
+        factory = get_session_factory()
+        res = asyncio.run(
+            verify_shadow_window_from_db(
+                factory,
+                policy_version=args.policy_version,
+                min_hours=int(args.min_hours),
+            )
+        )
+    else:
+        if not args.log_path:
+            print(
+                json.dumps({"status": "BLOCKED", "reasons": ["--log-path or --from-db required"]})
+            )
+            return 2
+        res = verify_shadow_window(Path(args.log_path), min_hours=int(args.min_hours))
+    print(json.dumps(res, ensure_ascii=False, indent=2))
+    if res["status"] == "READY_FOR_REVIEW":
+        return 0
+    return 1 if res["status"] == "NO-GO" else 2
 
 
 async def cmd_retention(
@@ -2618,6 +2669,11 @@ def main() -> int:
     modes = scoring.add_mutually_exclusive_group(required=True)
     modes.add_argument("--dry-run", action="store_true")
     modes.add_argument("--backfill", action="store_true")
+    scoring.add_argument(
+        "--allow-llm",
+        action="store_true",
+        help="Allow LLM calls when previewing v3-semantic-* with --dry-run",
+    )
     subparsers.add_parser("retention-report")
     explain = subparsers.add_parser("explain-retention")
     explain.add_argument("--article-id", type=UUID, required=True)
@@ -2642,6 +2698,27 @@ def main() -> int:
         "retention-audit",
         help="Audit PostgreSQL, retention_outbox, and Qdrant consistency for 7-day retention",
     )
+
+    shadow_obs = subparsers.add_parser(
+        "shadow-observe",
+        help="Run one read-only or shadow-mode observation tick (never deletes)",
+    )
+    shadow_obs.add_argument("--read-only", action="store_true")
+    shadow_obs.add_argument("--log-path", type=str, default=None)
+    shadow_obs.add_argument("--manifest-dir", type=str, default=None)
+    shadow_obs.add_argument("--baseline-in", type=str, default=None)
+    shadow_obs.add_argument("--baseline-out", type=str, default=None)
+    shadow_obs.add_argument("--git-sha", type=str, default="")
+    shadow_obs.add_argument("--persist-to-db", action="store_true")
+
+    shadow_ver = subparsers.add_parser(
+        "shadow-verify",
+        help="Verify >=72 consecutive UTC hours in an append-only shadow journal or DB",
+    )
+    shadow_ver.add_argument("--log-path", type=str, default=None)
+    shadow_ver.add_argument("--from-db", action="store_true")
+    shadow_ver.add_argument("--policy-version", type=str, default=None)
+    shadow_ver.add_argument("--min-hours", type=int, default=72)
 
     subparsers.add_parser("verify-gate1", help="Run full Phase 1 Gate 1 verification suite")
     subparsers.add_parser("verify-p22", help="Run full Phase 2 Step P2.2 ONNX Trio verification")
@@ -2686,6 +2763,10 @@ def main() -> int:
         return asyncio.run(cmd_retention(apply=bool(args.apply)))
     if args.command == "retention-audit":
         return asyncio.run(cmd_retention_audit())
+    if args.command == "shadow-observe":
+        return asyncio.run(cmd_shadow_observe(args))
+    if args.command == "shadow-verify":
+        return cmd_shadow_verify(args)
     if args.command == "verify-gate1":
         return asyncio.run(cmd_verify_gate1())
     if args.command == "verify-p22":
