@@ -376,5 +376,33 @@ async def test_v4_onnx_archive_scoring_caches_and_guards_active_downgrade(tmp_pa
             assert r_un.retention_tier == "pending_review"
             assert r_un.sync_status == "blocked"
             assert "onnx_v4_awaiting_initial_classification" in r_un.decision_reasons
+
+        # Verify cross-container config_hash parity when HF repo+revision are pinned
+        cfg_local = Settings(
+            _env_file=None,
+            app_env="production",
+            news_retention_policy_version=V4_DEFAULT_POLICY_VERSION,
+            news_retention_onnx_model_dir=str(bdir),
+            news_retention_onnx_hf_repo="Heikapu/omninews-xlmr-retention-int8",
+            news_retention_onnx_revision="a" * 40,
+        )
+        cfg_modal_1gb = Settings(
+            _env_file=None,
+            app_env="production",
+            news_retention_policy_version=V4_DEFAULT_POLICY_VERSION,
+            news_retention_onnx_model_dir=str(tmp_path / "nonexistent_dir"),
+            news_retention_onnx_hf_repo="Heikapu/omninews-xlmr-retention-int8",
+            news_retention_onnx_revision="a" * 40,
+        )
+        cfg_new_rev = Settings(
+            _env_file=None,
+            app_env="production",
+            news_retention_policy_version=V4_DEFAULT_POLICY_VERSION,
+            news_retention_onnx_model_dir=str(tmp_path / "nonexistent_dir"),
+            news_retention_onnx_hf_repo="Heikapu/omninews-xlmr-retention-int8",
+            news_retention_onnx_revision="b" * 40,
+        )
+        assert compute_policy_config_hash(cfg_local) == compute_policy_config_hash(cfg_modal_1gb)
+        assert compute_policy_config_hash(cfg_local) != compute_policy_config_hash(cfg_new_rev)
     finally:
         await engine.dispose()

@@ -11,6 +11,7 @@ from src.evaluator import evaluate_and_benchmark_p21
 from src.hub_publisher import (
     publish_model_to_hub,
     publish_onnx_bundle_to_hub,
+    publish_retention_onnx_to_hub,
     write_evaluation_artifacts,
 )
 from src.onnx_exporter import export_and_quantize_onnx, load_checkpoint_temperature
@@ -219,6 +220,24 @@ def cmd_publish_bundle(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_publish_retention_hf(args: argparse.Namespace) -> int:
+    url, revision = publish_retention_onnx_to_hub(
+        bundle_dir=Path(args.bundle_dir),
+        repo_id=args.repo_id,
+        token=args.token,
+        private=args.private,
+        benchmark_report_path=Path(args.benchmark_report) if args.benchmark_report else None,
+        unseen_report_path=Path(args.unseen_report) if args.unseen_report else None,
+    )
+    print(
+        json.dumps(
+            {"repo_id": args.repo_id, "commit_url": url, "hf_revision_sha": revision},
+            indent=2,
+        )
+    )
+    return 0
+
+
 def cmd_build_retention_dataset(args: argparse.Namespace) -> int:
     manifest = build_retention_ml_datasets(
         snapshot_path=Path(args.snapshot),
@@ -328,6 +347,21 @@ def main() -> int:
     bundle_p.add_argument("--private", action="store_true")
     bundle_p.add_argument("--artifacts-dir", type=str, default=str(DEFAULT_ARTIFACTS_DIR))
 
+    ret_pub_p = sub.add_parser(
+        "publish-retention-hf",
+        help="Upload v4-onnx-01 retention ONNX bundle & Model Card to Hugging Face Hub",
+    )
+    ret_pub_p.add_argument(
+        "--bundle-dir",
+        type=str,
+        default=str(DEFAULT_ARTIFACTS_DIR / "retention_onnx_int8"),
+    )
+    ret_pub_p.add_argument("--repo-id", type=str, required=True)
+    ret_pub_p.add_argument("--token", type=str, default=None)
+    ret_pub_p.add_argument("--private", action="store_true")
+    ret_pub_p.add_argument("--benchmark-report", type=str, default="")
+    ret_pub_p.add_argument("--unseen-report", type=str, default="")
+
     ret_data_p = sub.add_parser(
         "build-retention-dataset",
         help="Build leak-free StratifiedGroupKFold retention training & sealed test parquets",
@@ -371,6 +405,8 @@ def main() -> int:
         return cmd_publish_hf(args)
     if args.command == "publish-bundle":
         return cmd_publish_bundle(args)
+    if args.command == "publish-retention-hf":
+        return cmd_publish_retention_hf(args)
     if args.command == "build-retention-dataset":
         return cmd_build_retention_dataset(args)
     if args.command == "train-retention-benchmark":

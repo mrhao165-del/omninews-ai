@@ -321,7 +321,8 @@ class OnnxRetentionRuntime:
             return local_dir
         repo = self.settings.news_retention_onnx_hf_repo.strip()
         if repo:
-            return Path(snapshot_download(repo_id=repo))
+            rev = self.settings.news_retention_onnx_revision.strip() or None
+            return Path(snapshot_download(repo_id=repo, revision=rev))
         raise FileNotFoundError(
             f"Retention ONNX calibration missing in {local_dir} and no HF repo configured"
         )
@@ -389,13 +390,14 @@ class OnnxRetentionRuntime:
 
 
 _RUNTIME_CACHE_LOCK = threading.Lock()
-_RUNTIME_CACHE: dict[tuple[str, str], OnnxRetentionRuntime] = {}
+_RUNTIME_CACHE: dict[tuple[str, str, str], OnnxRetentionRuntime] = {}
 
 
 def get_onnx_retention_runtime(settings: Settings) -> OnnxRetentionRuntime:
     key = (
         str(settings.news_retention_onnx_model_dir),
         str(settings.news_retention_onnx_hf_repo),
+        str(settings.news_retention_onnx_revision),
     )
     with _RUNTIME_CACHE_LOCK:
         rt = _RUNTIME_CACHE.get(key)
@@ -419,10 +421,18 @@ def read_onnx_v4_model_kind(settings: Settings) -> str | None:
 
 
 def read_onnx_v4_metadata_hash(settings: Settings) -> str:
-    """Read calibration fingerprint for compute_policy_config_hash without loading weights."""
+    """Read calibration fingerprint for compute_policy_config_hash without loading weights.
+
+    When ``news_retention_onnx_hf_repo`` is set, return a canonical HF repo+revision identity so
+    local CLI, Modal 8GB ingest, and Modal 1GB cron containers always emit identical config hashes.
+    """
+    repo = settings.news_retention_onnx_hf_repo.strip()
+    if repo:
+        rev = settings.news_retention_onnx_revision.strip() or "main"
+        return f"hf:{repo}@{rev}"
     cal_file = Path(settings.news_retention_onnx_model_dir) / "retention_calibration.json"
     if not cal_file.is_file():
-        return f"unloaded:{settings.news_retention_onnx_hf_repo.strip()}"
+        return "unloaded:"
     try:
         raw = json.loads(cal_file.read_text(encoding="utf-8"))
         return (

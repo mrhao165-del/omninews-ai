@@ -93,13 +93,46 @@ async def run_scheduled_auto_ingest() -> dict[str, object]:
         max_per_source=min(settings.auto_ingest_max_per_source, 4),
         max_new_articles=min(settings.auto_ingest_max_new_articles, 8),
     )
+
+    # Catch up any uncached/pending_review v4-onnx decisions inside the 8 GiB ingest container
+    # so the 1 GiB hourly retention cron never loads transformer weights (allow_onnx=False).
+    catchup_evaluated = 0
+    if settings.news_importance_scoring_enabled:
+        from src.retention.onnx_v4 import is_v4_onnx_policy
+
+        if is_v4_onnx_policy(settings.news_retention_policy_version):
+            from src.db.session import get_session_factory
+            from src.retention.archive import score_articles
+
+            try:
+                res = await asyncio.wait_for(
+                    score_articles(
+                        get_session_factory(),
+                        settings,
+                        backfill=False,
+                        allow_onnx=True,
+                    ),
+                    timeout=120,
+                )
+                catchup_evaluated = int(res.get("evaluated", 0))
+            except Exception:
+                catchup_evaluated = -1
+            try:
+                hf_cache_volume.commit()
+            except Exception as exc:
+                print(f"hf_cache_volume commit deferred: {type(exc).__name__}")
+
     if report is None:
-        return {"status": "skipped_or_failed"}
+        return {
+            "status": "skipped_or_failed",
+            "v4_onnx_catchup_evaluated": catchup_evaluated,
+        }
     return {
         "status": report.status,
         "run_id": report.run_id,
         "articles_inserted": report.articles_inserted,
         "duplicates_skipped": report.duplicates_skipped,
+        "v4_onnx_catchup_evaluated": catchup_evaluated,
     }
 
 
@@ -137,6 +170,7 @@ async def run_hourly_news_retention() -> dict[str, object]:
         return await run_shadow_observation_tick(
             factory,
             settings,
+            git_sha=os.environ.get("APP_RELEASE_SHA", ""),
             read_only=False,
             log_path=shadow_log,
             persist_to_db=True,

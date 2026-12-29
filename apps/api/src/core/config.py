@@ -84,6 +84,7 @@ class Settings(BaseSettings):
         default=str(DEFAULT_ARTIFACTS_ROOT / "retention_onnx_int8")
     )
     news_retention_onnx_hf_repo: str = Field(default="")
+    news_retention_onnx_revision: str = Field(default="")
     news_retention_v4_cron_inference_enabled: bool = Field(default=False)
     news_retention_delete_enabled: bool = Field(default=False)
     ingest_enforce_freshness: bool | None = Field(default=None)
