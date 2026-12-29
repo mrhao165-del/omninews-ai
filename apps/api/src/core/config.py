@@ -80,6 +80,11 @@ class Settings(BaseSettings):
     news_retention_shadow_log_path: str = Field(default="")
     news_retention_v3_llm_concurrency: int = Field(default=3, ge=1, le=10)
     news_retention_v3_cron_llm_enabled: bool = Field(default=False)
+    news_retention_onnx_model_dir: str = Field(
+        default=str(DEFAULT_ARTIFACTS_ROOT / "retention_onnx_int8")
+    )
+    news_retention_onnx_hf_repo: str = Field(default="")
+    news_retention_v4_cron_inference_enabled: bool = Field(default=False)
     news_retention_delete_enabled: bool = Field(default=False)
     ingest_enforce_freshness: bool | None = Field(default=None)
     ingest_max_response_bytes: int = Field(default=2_097_152, ge=131_072, le=10_485_760)

@@ -74,6 +74,7 @@ module = [
     "pyarrow.*",
     "sklearn.*",
     "sentencepiece.*",
+    "tokenizers.*",
     "torch.*",
     "transformers.*",
 ]

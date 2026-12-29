@@ -247,6 +247,7 @@ async def run_scoring(
     now: datetime | None = None,
 ) -> dict[str, Any]:
     from src.retention.archive import score_articles
+    from src.retention.onnx_v4 import read_onnx_v4_model_kind
     from src.retention.service import NewsRetentionService
     from src.vector.qdrant_setup import inspect_qdrant_collection
 
@@ -259,12 +260,18 @@ async def run_scoring(
             info["payload_indexes"]
         ):
             raise RuntimeError("Archive payload indexes missing")
+        allow_onnx = (
+            backfill
+            or cfg.news_retention_v4_cron_inference_enabled
+            or read_onnx_v4_model_kind(cfg) == "bge_hybrid_mlp"
+        )
         result = await score_articles(
             factory,
             cfg,
             backfill=backfill,
             now=now,
             allow_llm=backfill or cfg.news_retention_v3_cron_llm_enabled,
+            allow_onnx=allow_onnx,
         )
         result.update(await sync_decisions(factory, cfg, client, limit=None if backfill else 500))
         async with factory.begin() as session:

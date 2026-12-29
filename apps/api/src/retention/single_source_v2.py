@@ -484,7 +484,11 @@ def is_v2_single_source_policy(policy_version: str) -> bool:
 def compute_policy_config_hash(settings: Settings) -> str:
     """Deterministic SHA-256 hash of the active scoring/retention policy configuration."""
     ver = settings.news_retention_policy_version.strip()
-    if ver.startswith("v3-semantic-"):
+    if ver.startswith("v4-onnx-"):
+        from src.retention.onnx_v4 import V4_FEATURE_SCHEMA_VERSION, read_onnx_v4_metadata_hash
+
+        ruleset_rev = f"onnx-v4:{V4_FEATURE_SCHEMA_VERSION}:{read_onnx_v4_metadata_hash(settings)}"
+    elif ver.startswith("v3-semantic-"):
         from src.retention.semantic_v3 import V3_RULESET_REVISION
 
         ruleset_rev = V3_RULESET_REVISION

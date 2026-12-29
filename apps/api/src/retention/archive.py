@@ -17,6 +17,7 @@ from src.core.retention import ensure_utc, get_utc_now
 from src.db.models import Article, ArticleEntity, Entity, RetentionLog, Source
 from src.db.models import ArticleRetentionDecision as Row
 from src.ingestion.quality_gate import compute_text_simhash
+from src.retention.onnx_v4 import is_v4_onnx_policy, score_cluster_onnx_v4
 from src.retention.scoring import Candidate, Decision, score_cluster, score_cluster_detailed
 from src.retention.semantic_v3 import is_v3_semantic_policy, score_cluster_semantic_v3
 from src.retention.single_source_v2 import is_v2_single_source_policy
@@ -214,6 +215,75 @@ async def _compute_semantic_v3(
     return result
 
 
+async def _compute_onnx_v4(
+    articles: list[tuple[Article, str, Row | None]],
+    entities: dict[UUID, set[str]],
+    mentions: dict[str, list[tuple[datetime, UUID]]],
+    cfg: Settings,
+    now: datetime,
+    *,
+    allow_inference: bool = True,
+) -> dict[UUID, Decision]:
+    groups: dict[UUID, list[Candidate]] = defaultdict(list)
+    cached: dict[UUID, Decision] = {}
+    for a, slug, old in articles:
+        published = ensure_utc(a.published_at)
+        end = min(now, published + timedelta(days=7))
+        start = end - timedelta(days=7)
+        names = frozenset(entities.get(a.id, ()))
+        relevant = frozenset(
+            name
+            for name in names
+            if len({cid for at, cid in mentions[name] if start <= at <= end}) >= 3
+        )
+        same_ver = old is not None and old.policy_version == cfg.news_retention_policy_version
+        locked = old.retention_tier if (same_ver and old is not None and old.finalized) else None
+        if (
+            same_ver
+            and old is not None
+            and old.importance_score is not None
+            and old.retention_tier in {"standard", "important", "high_value"}
+            and old.retain_until is not None
+        ):
+            cached[a.id] = Decision(
+                importance_score=int(old.importance_score),
+                retention_tier=str(old.retention_tier),
+                score_breakdown=dict(old.score_breakdown or {}),
+                decision_reasons=list(old.decision_reasons or []),
+                retain_until=ensure_utc(old.retain_until),
+                is_cluster_representative=bool(old.is_cluster_representative),
+            )
+        clustering_ok = a.cluster_id is not None and a.chunk_count > 0
+        groups[a.cluster_id or a.id].append(
+            Candidate(
+                a.id,
+                published,
+                a.lang,
+                slug,
+                a.title,
+                a.lead_excerpt,
+                a.clean_content,
+                a.event_embedding,
+                names,
+                relevant,
+                compute_text_simhash(a.clean_content),
+                locked,
+                cluster_id=a.cluster_id,
+                clustering_verified=clustering_ok,
+            )
+        )
+    result: dict[UUID, Decision] = {}
+    for members in groups.values():
+        d_map, _ = await score_cluster_onnx_v4(
+            members,
+            cfg,
+            cached_decisions=cached,
+            allow_inference=allow_inference,
+        )
+        result.update(d_map)
+    return result
+
+
 async def _score_batch(
     session: AsyncSession,
     groups: list[UUID],
@@ -222,6 +292,7 @@ async def _score_batch(
     *,
     write: bool,
     allow_llm: bool = False,
+    allow_onnx: bool = True,
     llm_router: Any = None,
 ) -> list[dict[str, Any]]:
     stmt = (
@@ -260,7 +331,16 @@ async def _score_batch(
         ):
             if cid is not None:
                 mentions[name].append((ensure_utc(at), cid))
-    if is_v3_semantic_policy(cfg.news_retention_policy_version):
+    if is_v4_onnx_policy(cfg.news_retention_policy_version):
+        scores = await _compute_onnx_v4(
+            articles,
+            entities,
+            mentions,
+            cfg,
+            now,
+            allow_inference=allow_onnx,
+        )
+    elif is_v3_semantic_policy(cfg.news_retention_policy_version):
         scores = await _compute_semantic_v3(
             articles,
             entities,
@@ -350,6 +430,7 @@ async def score_articles(
     now: datetime | None = None,
     ids: list[UUID] | None = None,
     allow_llm: bool = False,
+    allow_onnx: bool = True,
     llm_router: Any = None,
 ) -> dict[str, Any]:
     if backfill and ids is not None:
@@ -392,6 +473,7 @@ async def score_articles(
                     now,
                     write=not preview,
                     allow_llm=allow_llm,
+                    allow_onnx=allow_onnx,
                     llm_router=llm_router,
                 )
             )
